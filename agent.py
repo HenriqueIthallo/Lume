@@ -56,7 +56,7 @@ def run_tool(job,name,a):
     path=a.get('arquivo','')
     job.gate()
     if path and not (name=='repositorio_pasta' and path=='.'): pr.safer_file(path)
-    if name in ('ver_cena','modelar','modificar_blender','base_fogo'):
+    if name in ('ver_cena','modelar','esculpir','modificar_blender','base_fogo'):
         import atelier
         return atelier.tool(job,name,a)
     if name=='terminal':
@@ -338,6 +338,7 @@ class Job:
             msgs[0]['content']+='\nQualidade 3D: '+quality+'. Priorize silhueta e proporção. Fogo, cabos, dedos e formas orgânicas precisam de curve com raios variáveis e trajetórias curvas, evite cones repetidos. Para uma bola de fogo nova use base_fogo e personalize. Para fogo faça línguas assimétricas ascendentes em camadas, núcleo amarelo emissivo, arcos e fragmentos. Materiais metal e rough, glow para emissão. Limites: 256 objetos, 64000 faces totais. Use 8–16 segmentos nas curvas, 24–32 nas formas principais.'
             if quality!='rascunho':msgs[0]['content']+=' Faça volumes principais, depois detalhes funcionais e acabamento. Verifique contato entre partes, escala, contrastes e refine as falhas antes de encerrar.'
             if quality=='refinado':msgs[0]['content']+=' Trabalhe em passes separados. Confira a cena após os detalhes, corrija e finalize. Use malhas próprias e perfis complexos onde apropriado.'
+            if 'esculpir' in self.names:msgs[0]['content']+=' Para massinha, escultura e anatomia orgânica use esculpir sobre uma base de esfera 24–32 segmentos. Trabalhe em coordenadas globais na superfície. Puxe volumes, infle ou escave, faça vincos e alise transições em passagens separadas. Confira limites e silhueta com ver_cena. Não repita subdivisão sem conferir a contagem. A escultura local não exige Blender instalado.'
             if 'modificar_blender' in self.names:msgs[0]['content']+=' Use modificar_blender para chanfros, subdivisão e deformações úteis em lote. Não alegue execução sem retorno.'
             else:msgs[0]['content']+=' Blender nativo ausente. Modele com curvas e malhas locais.'
         previous=[]

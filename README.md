@@ -1,4 +1,13 @@
-# Lume 4.0.0 · Android e Termux
+# Lume 4.1.0 · Escultura local
+
+Em Blender Live, peça ao agente para esculpir como massinha. Exemplo de pedido
+
+> Faça uma cabeça de raposa em argila. Comece com uma esfera de 32 segmentos. Use esculpir para puxar focinho e orelhas com simetria X, escavar as órbitas, marcar vincos e alisar as bochechas. Salve em etapas.
+
+A ferramenta esculpir atua sobre uma peça por vez no aplicativo e no Termux. Cada lote validado atualiza o estúdio e o histórico. A peça vira uma malha em coordenadas globais. Use puxar, inflar com força positiva ou negativa, alisar, achatar, pinçar e vinco. Até 24 pinceladas por lote, com espelho opcional no plano global X, Y ou Z. A subdivisão linear cria vértices adicionais antes da deformação. Limites por peça de 24 mil vértices e 26 mil faces. Use lotes pequenos. Não há remalhamento automático ou pincel tátil.
+
+Em Provedor e modelo, ajuste chamadas por minuto conforme seu contrato. O máximo configurável é 30 para api.sandbase.ai, inclusive por alias, e 6.000 para outros servidores. Respostas HTTP 429 continuam pausando a fila. O teto configurado não altera a cota real.
+
 
 ## Primeiros passos
 No Android ARM64 (8 ou mais recente), instale Lume.apk da seção Releases. Abra o app, permita notificações, toque no modelo e cadastre o provedor. O APK já contém o núcleo e a interface. O chat com modelo remoto requer Internet. O serviço inicia ao abrir o app. Use Início para trabalhar em segundo plano e a notificação para voltar ou encerrar. O Android pode suspender o serviço. No Android 15, o tipo dataSync tem orçamento de seis horas em segundo plano por período de 24 h, renovado ao retornar ao primeiro plano. Não há reinício no boot.

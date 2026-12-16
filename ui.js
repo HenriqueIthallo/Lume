@@ -102,7 +102,7 @@ function settings(name=S.active){
  ${custom?field('prof','Nome do perfil',name,'text',name?'readonly':''):''}
  ${field('base','URL base · Chat Completions',p.base,'url',custom?'placeholder="https://api.exemplo.com/v1"':'readonly')}
  ${field('key',p.ready?'Chave de API · salva neste aparelho':'Chave de API','', 'password',p.ready?'placeholder="Em branco mantém a atual"':'placeholder="Cole sua chave aqui"')}
- <div class="small">Chave guardada no Termux, fora da pasta da IA. ${custom?'Use apenas servidores de confiança.':''}</div>
+ <div class="small">Chave guardada ${S.mobile?"no aplicativo":"no Termux"}, fora da pasta da IA. ${custom?'Use apenas servidores de confiança.':''}</div>
  ${sand?`<div class="row">${btn('free','Flash grátis',p.model===S.models[0]?'primary':'secondary')}${btn('latest','1214 · pago',p.model===S.models[1]?'primary':'secondary')}</div>`:''}
  ${field('mid','ID do modelo',p.model,'text','list="catalog" placeholder="Digite ou consulte a lista"')}<datalist id="catalog">${opts(sand?S.models:[])}</datalist>
  <button id="detectCaps" class="secondary">Detectar limites e esforço</button>
@@ -119,8 +119,8 @@ function settings(name=S.active){
  <details><summary>Ajustes avançados</summary>
  <label class="field">Autenticação<select id="auth">${opts(['Bearer','api-key','x-api-key','Nenhuma'],p.auth)}</select></label>
  <div class="row">${field('limit','Tokens de saída',p.limit,'number')}${field('steps','Chamadas por vez',p.steps,'number')}</div>
- <div class="hint">0 chamadas permite continuar até a conclusão ou interrupção. A SandBase permanece limitada a 30/min. Um limite alto pode gerar custos.</div>
- ${field('rpm','Chamadas por minuto · limite compartilhado pelo servidor',p.rpm??30,'number')}
+ <div class="hint">0 chamadas permite continuar até a conclusão ou interrupção. Um limite alto pode gerar custos.</div>
+ ${field('rpm','Chamadas por minuto · limite compartilhado pelo servidor',p.rpm??30,'number','min="1" step="1"')}<div class="hint" id="rpmInfo"></div>
  ${field('context','Histórico em caracteres',p.context??100000,'number')}
  ${field('budget','Orçamento de tokens por tarefa · 0 desativa',p.budget??0,'number')}
  ${tick('showReason','Mostrar raciocínio fornecido pela API',p.showReason!==false)}
@@ -148,6 +148,10 @@ function settings(name=S.active){
    if(route!==identity()){
      caps=null;$('capInfo').textContent='';levels(!route?p.effort||'':'');route=identity()
    }
+   let sb=sand;
+   try{sb=new URL($('base').value).hostname==='api.sandbase.ai'}catch{}
+   $('rpm').max=sb?30:6000;
+   $('rpmInfo').textContent=(sb?'SandBase · 1 a 30':'Limite local · 1 a 6.000')+' por minuto. Confira a cota contratada no provedor.';
    const m=$('mid').value;
    $('bill').textContent=sand&&m===S.models[0]?'Rota grátis · 30 chamadas/min no Lume. Verifique a cota no catálogo.':sand&&m===S.models[1]?'Rota sem indicação de gratuidade. Confira o preço na SandBase.':'Verifique preço e disponibilidade no provedor.';
    if(sand){$('free').className=m===S.models[0]?'primary':'secondary';$('latest').className=m===S.models[1]?'primary':'secondary'}

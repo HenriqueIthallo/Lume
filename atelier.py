@@ -73,7 +73,8 @@ def specs():
     import agent
     native=[agent.spec('modificar_blender','Execute modificadores no Blender instalado. Aplique uma vez por peça pronta, em lote. A malha resultante substitui a peça em coordenadas globais. Faça após ver_cena.',
           lote='Array JSON em texto de até 16 objetos. Exemplo [{"name":"Base","bevel":0.04,"subdivide":1}]. Campos opcionais bevel em unidades, subdivide 1-2, smooth 1-8, twist ou bend em graus no eixo Z, taper -2 a 2, solidify em unidades ou decimate 0.1 a 1. Até 4 por peça.')] if scene.executable() else []
-    return native+[agent.spec('base_fogo','Crie uma bola de fogo estilizada em cena vazia com 57 peças editáveis, curvas, veios, arcos e faíscas. Personalize com modelar.'),
+    return native+[agent.spec('esculpir','Modele como massinha após ver_cena. Converte a peça em mesh global com suavização. Subdivida na primeira passagem se necessário. Envie grupos curtos para mostrar evolução.',nome='Nome exato da peça',subdividir='Texto 0 a 3. Cada nível multiplica as faces por cerca de 4. Use 0 para continuar.',pinceladas='Array JSON em texto, 1–24. Exemplo [{"tipo":"puxar","centro":[0.35,0,0.35],"raio":0.3,"delta":[0.1,0,0.2],"forca":1,"espelho":"x"}]. Coordenadas globais XYZ sobre a superfície. Tipos puxar (delta obrigatório), inflar (negativo escava), alisar, achatar (normal opcional), pinçar, vinco. forca -1 a 1, padrão 0.5. espelho opcional x/y/z em torno do zero.'),
+        agent.spec('base_fogo','Crie uma bola de fogo estilizada em cena vazia com 57 peças editáveis, curvas, veios, arcos e faíscas. Personalize com modelar.'),
         agent.spec('ver_cena','Leia os objetos atuais e a versão da cena.'),
         agent.spec('modelar','Salve e exiba alterações parciais por nome. Preserve os demais. Posições e tamanhos XYZ, rotação em graus. Z para cima.',
         objetos='Array JSON em texto. Exemplo [{"name":"Base","type":"box","pos":[0,0,0],"size":[1,1,1],"rot":[0,0,0],"color":"#2288ff"}]. Tipos box, cylinder, cone, sphere, torus, mesh com points e faces, curve com path de 2 a 32 pontos locais [x,y,z,raio positivo] interpolados. Materiais metal e rough de 0 a 1, glow de 0 a 8, smooth booleano. segments de 3 a 32. Para prévia ao vivo envie name e type primeiro, depois path ou points e faces. Para alterar use nome existente e campos modificados.',
@@ -98,6 +99,17 @@ def tool(j,name,a):
         j.seen[PATH]=store(scene.geo.ember(),rev)
         j.changed_scene=True
         return 'Base criada. 12032 faces. Use ver_cena e personalize.'
+    if name=='esculpir':
+        for i,o in enumerate(obj['objects']):
+            if o['name']!=a['nome']:continue
+            j.current='Esculpindo · '+o['name']
+            piece,count=scene.geo.sculpt(scene.geometry(o),json.loads(a['pinceladas']),int(a['subdividir']),j.gate)
+            obj['objects'][i]=piece
+            j.gate()
+            j.seen[PATH]=store(obj,rev)
+            j.changed_scene=True
+            return js(dict(peca=o['name'],vertices_movidos=count,faces=len(piece['faces']),limites=[[min(axis),max(axis)] for axis in zip(*piece['points'])]))
+        raise Notice('Peça não encontrada. Use ver_cena.')
     if name=='modificar_blender':
         j.current='Blender real · aplicando modificadores'
         obj=bake(obj,json.loads(a['lote']))

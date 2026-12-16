@@ -195,3 +195,97 @@ def ember():
         a=rng.random()*pi*2;r=rng.uniform(1.16,1.58);w=rng.uniform(.022,.072)
         parts.append(dict(name='Faísca '+str(i),type='sphere',segments=8,pos=[r*cos(a),r*sin(a),rng.uniform(-.66,2.35)],size=[w,w,w*rng.uniform(1.3,3.8)],color='#FFD342',glow=2))
     return dict(objects=parts)
+
+def sculpt(m,strokes,level,gate):
+    """Weld seams once, then deform a bounded mesh in world coordinates."""
+    check(type(level)==int and 0<=level<=3,'Use 0 a 3 subdivisões.')
+    check(isinstance(strokes,list) and 1<=len(strokes)<=24,'Use de 1 a 24 pinceladas.')
+    points=[];indices={};idx=[]
+    for p in m['points']:
+        k=tuple(p)
+        if k not in indices:
+            indices[k]=len(points)
+            points.append(p)
+        idx.append(indices[k])
+    faces=[]
+    for f in m['faces']:
+        ring=list(dict.fromkeys(idx[i] for i in f))
+        if len(ring)>16:
+            faces.extend([[ring[0],ring[k-1],ring[k]] for k in range(2,len(ring))])
+        elif len(ring)>=3:faces.append(ring)
+    check(faces,'Malha sem superfície.')
+    def center(ids):
+        return [sum(points[i][axis] for i in ids)/len(ids) for axis in range(3)]
+    def add(ids):
+        check(len(points)<24000,'Reduza subdividir. Máximo de 24 mil vértices por peça.')
+        points.append(center(ids))
+        return len(points)-1
+    for _ in range(level):
+        gate()
+        check(sum(map(len,faces))<=26000,'Reduza subdividir. Máximo de 26 mil faces por peça.')
+        edges={};out=[]
+        for f in faces:
+            mid=[]
+            for a,b in zip(f,f[1:]+f[:1]):
+                key=min(a,b),max(a,b)
+                if key not in edges:edges[key]=add(key)
+                mid.append(edges[key])
+            c=add(f)
+            for i,x in enumerate(f):out.append([x,mid[i],c,mid[i-1]])
+        faces=out
+    neighbors=[set() for _ in points]
+    for f in faces:
+        for a,b in zip(f,f[1:]+f[:1]):
+            neighbors[a].add(b);neighbors[b].add(a)
+    def vec(x):
+        check(type(x)==list and len(x)==3 and all(type(q) in (float,int) and abs(q)<=10000 for q in x),'Use coordenadas XYZ finitas.')
+        return x
+    moved=set()
+    for s in strokes:
+        gate()
+        check(type(s)==dict and s.get('tipo') in ('puxar','inflar','alisar','achatar','pinçar','vinco'),'Pincel desconhecido.')
+        mode=s['tipo'];at=vec(s.get('centro'));r=s.get('raio');power=s.get('forca',.5)
+        check(type(r) in (int,float) and .00001<=r<=1000 and type(power) in (int,float) and -1<=power<=1,'Confira raio e força.')
+        shift=vec(s.get('delta')) if mode=='puxar' else [0,0,0]
+        mirror=s.get('espelho','')
+        check(mirror in ('','x','y','z'),'Use espelho x, y ou z.')
+        axis='xyz'.index(mirror) if mirror else -1
+        reflected=[-x if k==axis else x for k,x in enumerate(at)]
+        ns=normals(dict(points=points,faces=faces)) if mode in ('inflar','vinco','achatar') else None
+        if mode=='achatar':
+            plane=ns[min(range(len(points)),key=lambda i:math.dist(at,points[i]))]
+            if 'normal' in s:
+                raw=vec(s['normal'])
+                check(math.hypot(*raw)>1e-8)
+                plane=unit(raw)
+        updated={}
+        for i,p in enumerate(points):
+            flip=axis>=0 and (p[axis]*at[axis]<0 or (at[axis]==0 and p[axis]<0))
+            origin=reflected if flip else at
+            d=math.dist(origin,p)
+            if d>=r:continue
+            w=(1-d/r)**2*(1+2*d/r)*power
+            def reflect(v):return [-x if axis==k and flip else x for k,x in enumerate(v)]
+            if mode=='puxar':delta=reflect(shift)
+            elif mode=='inflar':delta=[x*r*.45 for x in ns[i]]
+            elif mode=='alisar':
+                if not neighbors[i]:continue
+                delta=[a-b for a,b in zip(center(neighbors[i]),p)]
+            else:
+                toward=[a-b for a,b in zip(origin,p)]
+                if mode=='achatar':
+                    normal=reflect(plane)
+                    depth=sum(a*b for a,b in zip(normal,toward))
+                    delta=[depth*x for x in normal]
+                elif mode=='vinco':delta=[.6*a-.2*r*b for a,b in zip(toward,ns[i])]
+                else:delta=toward
+            if axis>=0 and abs(p[axis])<1e-8:delta[axis]=0
+            q=[round(x+w*a,6) for x,a in zip(p,delta)]
+            if math.dist(q,p)>1e-6:updated[i]=q
+        for i,q in updated.items():points[i]=q
+        moved.update(updated)
+    check(moved,'Nenhum vértice mudou. Confira a superfície, aumente o raio ou subdivida.')
+    result={k:m[k] for k in ('name','color','metal','rough','glow')}
+    result.update(type='mesh',points=points,faces=faces,smooth=True)
+    mesh(result)
+    return result,len(moved)

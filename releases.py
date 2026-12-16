@@ -3,7 +3,7 @@ import os,sys,json,base64,re,hashlib,tempfile,subprocess,shutil,ssl,zipfile,io
 from pathlib import Path
 import vault as v, gateway as g
 from vault import check,Notice
-VERSION='4.0.0'
+VERSION='4.1.0'
 def exe(name):
     for d in [Path(sys.prefix)/'bin',Path('/data/data/com.termux/files/usr/bin'),Path('/usr/bin'),Path('/usr/local/bin')]:
         if (d/name).is_file(): return str(d/name)
@@ -217,7 +217,7 @@ def update(args):
     print('Lume atualizado para',version,'· execute lume novamente.')
 
 FILES="__main__.py agent.py brasa.py gateway.py vault.py checks.py rate.py releases.py scene.py blender_driver.py roblox.py studio.py projects.py extension.py index.html ui.js extra.js ui.css VERSION LEIA-ME.md build.py engines.py geometry.py creative.py islands.py queuehub.py work.js tests3.py atelier.py live.py commands.py".split()
-STAMP='ab50d1d24aabb14a38073471b4e8f42026f9a60027004057308375bb06596018'
+STAMP='1c51ddc2b252a57c8a006c98eaf092edd56c449c4d06f0b50947aaed74cac1cf'
 def audited(raw):
     check(package_info(raw)==VERSION,'Versão inesperada.')
     text={}

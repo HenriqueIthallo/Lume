@@ -76,8 +76,10 @@ def profile(d,save=False):
     p['reportUsage']=bool(d.get('reportUsage',False))
     p['context']=int(d.get('context',100000))
     check(1000<=p['context']<=3000000,'Histórico de 1.000 a 3 milhões de caracteres.')
-    p['rpm']=int(d.get('rpm',30))
-    check(1<=p['rpm']<=(30 if rate.matches(p) else 600),'Cota inválida. SandBase aceita até 30/min no Lume.')
+    raw=str(d.get('rpm',30))
+    maximum=rate.ceiling(p)
+    check(re.fullmatch('[0-9]{1,6}',raw) and 1<=int(raw)<=maximum,f'{name} · escolha entre 1 e {maximum} chamadas por minuto no Lume.')
+    p['rpm']=int(raw)
     if save:
         db[name]=p
         v.put('providers',db)

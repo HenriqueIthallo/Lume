@@ -26,12 +26,13 @@ def matches(p):
 
 def key(p):
     return STORE if not p or matches(p) else 'rate3/'+urllib.parse.urlsplit(p['base']).hostname
+def ceiling(p):return 30 if not p or matches(p) else 6000
 def cap(p):
-    return min(30 if not p or matches(p) else 600,max(1,int((p or {}).get('rpm',30))))
+    return min(ceiling(p),max(1,int((p or {}).get('rpm',30))))
 def window(now,p=None):
     d=v.get(key(p),{})
     log=[x for x in d.get('log',[]) if x>now-WINDOW]
-    due=max(d.get('until',0),log[-1]+(GAP if cap(p)==30 else 60/cap(p)+.01) if log else 0,log[-cap(p)]+WINDOW+.1 if len(log)>=cap(p) else 0)
+    due=max(d.get('until',0),log[-1]+(GAP if cap(p)==30 else 60/cap(p)) if log else 0,log[-cap(p)]+WINDOW+.1 if len(log)>=cap(p) else 0)
     return log,max(0,due-now)
 
 def meter(p=None):
