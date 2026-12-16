@@ -26,7 +26,7 @@ jobs:
       - name: Build and check ABI
         run: |
           python -m zipfile -t Lume-3.zip
-          gradle --no-daemon -p android assembleRelease
+          gradle --no-daemon -p android assembleRelease || gradle --refresh-dependencies --no-daemon -p android assembleRelease
           cp android/app/build/outputs/apk/release/*-unsigned.apk unsigned.apk
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 unsigned.apk
           python android/package.py unsigned.apk
