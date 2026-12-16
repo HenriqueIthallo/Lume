@@ -90,9 +90,11 @@ async function jobControl(a,op,x){
  return call(op,{id:a.id,...x})
 }
 async function refreshBoard(){
- const seq=++refreshId;
- const a=await call('dashboard');
- if(seq!==refreshId)return;
+ const seq=++refreshId,project=S.project;
+ let a;
+ try{a=await call('dashboard')}
+ catch(e){if(seq!==refreshId||project!==S.project)return;throw e}
+ if(seq!==refreshId||project!==S.project)return;
  if(dash){
    for(const j of a.active)if(j.state==='aprovação'&&!dash.active.some(o=>o.id===j.id&&o.state===j.state)&&j.chat!==chat)toast('Uma tarefa aguarda aprovação.');
    if(a.history[0]&&a.history[0].project===S.project&&dash.active.some(o=>o.id===a.history[0].id))toast(a.history[0].role+' · '+a.history[0].state)

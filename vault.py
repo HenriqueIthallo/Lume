@@ -171,9 +171,42 @@ def newchat(title):
     ident=uid()
     sql('INSERT INTO chats VALUES (?,?,?,?)',ident,title[:64],time.time(),current())
     return ident
-def history(chat,n=60):
+def history(chat,n=60,ids=False):
     if not sql("SELECT id FROM chats WHERE id=? AND project=?",chat,current()): return []
-    return [json.loads(r['body']) for r in reversed(sql('SELECT body FROM turns WHERE chat=? ORDER BY rowid DESC LIMIT ?',chat,n))]
+    rows=sql('SELECT rowid,body FROM turns WHERE chat=? ORDER BY rowid DESC LIMIT ?',chat,n)
+    return [dict(json.loads(r['body']),turnId=r['rowid']) if ids else json.loads(r['body']) for r in reversed(rows)]
+def search_chats(query):
+    import unicodedata
+    check(isinstance(query,str) and 2<=len(query.strip())<=100,'Digite de 2 a 100 caracteres.')
+    def fold(s):
+        return re.sub(r'[\u0300-\u036f]','',unicodedata.normalize('NFD',s.casefold()))
+    q=fold(query.strip())
+    check(len(q)>=2,'Digite pelo menos duas letras ou números.')
+    results={}
+    budget=8*1024*1024
+    # Restrict both the project and the amount of history decoded per keystroke.
+    with LOCK:
+        rows=db.execute('''SELECT t.chat,t.rowid,t.body FROM turns t JOIN chats c ON t.chat=c.id
+            WHERE c.project=? ORDER BY t.rowid DESC LIMIT 300''',(current(),))
+        try:
+            for row in rows:
+                chat=row['chat']
+                if chat in results:continue
+                budget-=len(row['body'])
+                if budget<0:break
+                body=json.loads(row['body'])
+                for value in (body.get('user'),body.get('answer'),*body.get('notes',[])):
+                    if not isinstance(value,str):continue
+                    idx=fold(value).find(q)
+                    if idx<0:continue
+                    start=max(0,idx-32)
+                    end=idx+len(query)+52
+                    snippet=('…' if start else '')+value[start:end].strip()+('…' if end<len(value) else '')
+                    results[chat]=dict(id=chat,turnId=row['rowid'],snippet=snippet)
+                    break
+                if len(results)>=40:break
+        finally:rows.close()
+    return list(results.values())
 def save(chat,t):
     with LOCK,db:
         db.execute('INSERT INTO turns VALUES (?,?)',(chat,js(t)))

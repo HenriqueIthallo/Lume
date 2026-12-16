@@ -29,6 +29,7 @@ async function call(action,data={},binary=false){
  if(r.ok&&binary)return r.blob();
  const obj=await r.json();
  if(!r.ok)throw new Error(obj.error);
+ if(action==='status'&&scope&&scope!==obj.project)throw new Error('Projeto alterado em outra aba. Recarregue.');
  return obj
 }
 function saveFile(name,blob){
@@ -54,7 +55,30 @@ function meter(q){
 }
 $('meter').onclick=async()=>{let q=await call('quota');meter(q);if(q)toast('Cota · '+q.used+' de '+q.cap+' chamadas locais nos últimos 60 s. '+(q.wait?'Próxima em '+q.wait+' s.':'Disponível.'))};
 setInterval(async()=>{if(!busy&&S&&S.quota&&!document.hidden)try{meter(await call('quota'))}catch{}},5000);
+const drafts=new Map();
+let composeProject='';
+const draftId=(project,id)=>JSON.stringify([project,id]);
+function remember(){
+ const key=draftId(composeProject,chat),text=$('prompt').value;
+ drafts.delete(key);
+ if(text||images.length){
+   drafts.set(key,{text,images:images.slice(),mode:$('mode').value,web:$('web').getAttribute('aria-pressed')});
+   if(drafts.size>30)drafts.delete(drafts.keys().next().value)
+ }
+}
+function restoreDraft(){
+ if(composeProject!==S.project){$('mode').value='work';modeSize()}
+ composeProject=S.project;
+ const draft=drafts.get(draftId(composeProject,chat));
+ $('prompt').value=draft?.text||'';
+ images=draft?.images.slice()||[];
+ if(draft){$('mode').value=draft.mode;modeSize()}
+ $('web').setAttribute('aria-pressed',draft?.web==='true'?'true':'false');
+ paintImages();resize();
+ if(draft)toast('Rascunho recuperado.')
+}
 function sync(s){
+ if(!composeProject)composeProject=s.project;
  meter(s.quota);
  S=s;$('workspace').textContent=S.project;$('modelname').textContent=friendly(active().model);
  $('connect').hidden=active().ready;$('connect').querySelector('span').textContent='Conectar à '+S.active;
@@ -131,16 +155,44 @@ function security(){
 }
 $('security').onclick=security;
 function menu(){
- openPanel('Lume 3.0',`${nav('boardMenu','pulse','Tarefas e sessões')}${nav('teamMenu','spark','Equipe e notificações')}${nav('skillsMenu','list','Biblioteca de habilidades')}${nav('projects','folder','Projetos e permissões')}${nav('games','roblox','Roblox e repositórios')}${nav('art','box','Blender e GLB')}${nav('snaps','retry','Checkpoints')}${nav('newchat','compose','Nova conversa')}${nav('explore','folder','Arquivos do projeto')}${nav('providers','key','Provedores e modelos')}${nav('log','pulse','Atividade e uso')}${nav('dark','moon','Alternar tema')}${nav('limits','shield','Como funciona a sandbox')}<hr>
- <h3>Conversas</h3><input id="search" type="search" placeholder="Buscar conversas"><div id="history"></div>`,'menu');
+ openPanel('Lume '+S.version,`<input id="search" type="search" aria-label="Buscar no projeto" maxlength="100" placeholder="Buscar título ou mensagem…" autocomplete="off"><div id="matches"></div>${nav('boardMenu','pulse','Tarefas e sessões')}${nav('teamMenu','spark','Equipe e notificações')}${nav('skillsMenu','list','Biblioteca de habilidades')}${nav('projects','folder','Projetos e permissões')}${nav('games','roblox','Roblox e repositórios')}${nav('art','box','Blender e GLB')}${nav('snaps','retry','Checkpoints')}${nav('newchat','compose','Nova conversa')}${nav('explore','folder','Arquivos do projeto')}${nav('providers','key','Provedores e modelos')}${nav('log','pulse','Atividade e uso')}${nav('dark','moon','Alternar tema')}${nav('limits','shield','Como funciona a sandbox')}<hr>
+ <h3>Conversas</h3><div id="history"></div>`,'menu');
  $('boardMenu').onclick=board;$('teamMenu').onclick=teamPanel;$('skillsMenu').onclick=skillsPanel;
  $('projects').onclick=projectsPanel;$('games').onclick=robloxPanel;$('art').onclick=scenePanel;$('snaps').onclick=snapPanel;$('newchat').onclick=newChat;$('explore').onclick=files;$('providers').onclick=()=>settings();$('log').onclick=activity;$('limits').onclick=security;
  $('dark').onclick=()=>{const d=!document.documentElement.classList.contains('dark');theme(d);localStorage.setItem('theme',d?'dark':'light')};
- const list=()=>{
-  const a=S.chats.filter(c=>c.title.toLowerCase().includes($('search').value.toLowerCase()));
-  $('history').innerHTML=a.map(c=>`<div class="row"><button class="tile" style="margin:0">${ico('chat',18)}<span class="clip">${esc(c.title)}</span></button><button aria-label="Opções" style="flex:0">•••</button></div>`).join('')||'<p class="hint">Nenhuma conversa.</p>';
-  [...$('history').children].forEach((el,i)=>{el.firstElementChild.onclick=()=>choose(a[i].id);el.lastElementChild.onclick=()=>manage(a[i])})
- };$('search').oninput=list;list()
+ const search=$('search'),matches=$('matches');
+ let seq=0,delay;
+ const fold=x=>x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR');
+ function list(){
+   const n=++seq,q=search.value.trim();
+   clearTimeout(delay);
+   const render=(out,rows)=>{
+     out.innerHTML=rows.map(c=>`<div class="row"><button class="tile result">${ico('chat',18)}<span><b class="clip">${esc(c.title)}</b>${c.snippet?`<small>${esc(c.snippet)}</small>`:''}</span></button><button aria-label="Opções" style="flex:0">•••</button></div>`).join('');
+     [...out.children].forEach((el,i)=>{el.firstElementChild.onclick=()=>choose(rows[i].id,rows[i].turnId);el.lastElementChild.onclick=()=>manage(rows[i])})
+   };
+   $('history').hidden=!!q;
+   if(!q){
+     matches.replaceChildren();render($('history'),S.chats);
+     if(!S.chats.length)$('history').innerHTML='<p class="hint">Nenhuma conversa.</p>';
+     return
+   }
+   const draw=(hits,info)=>{
+     const byId=new Map(hits.map(h=>[h.id,h]));
+     const rows=S.chats.filter(c=>byId.has(c.id)||fold(c.title).includes(fold(q))).map(c=>({...c,...byId.get(c.id)}));
+     render(matches,rows);
+     const label=document.createElement('p');label.className='hint';label.textContent=rows.length+' resultado(s) · '+info;matches.append(label)
+   };
+   draw([],q.length<2?'Digite mais para buscar mensagens.':'Buscando nas mensagens…');
+   if(q.length<2)return;
+   delay=setTimeout(async()=>{
+     if(n!==seq||view!=='menu'||search!==$('search'))return;
+     try{
+       const hits=await call('search_chats',{query:q});
+       if(n===seq&&view==='menu'&&search===$('search'))draw(hits,'Títulos e mensagens recentes deste projeto.')
+     }catch(e){if(n===seq&&view==='menu'&&search===$('search'))draw([],'Busca de mensagens indisponível.')}
+   },260)
+ }
+ search.oninput=list;list()
 }
 async function manage(c){
  openPanel('Conversa',`<label class="field">Título<input id="rename" value="${esc(c.title)}"></label><div class="row">${btn('ren','Renomear','primary')}${btn('export','Exportar .md')}</div>${btn('forget','Excluir conversa','danger')}`);
@@ -149,7 +201,7 @@ async function manage(c){
    const a=await call('turns',{chat:c.id});
    saveFile('Conversa.md',new Blob(['# '+c.title+'\n\n'+a.map(t=>'## Você\n\n'+t.user+'\n\n## '+t.model+'\n\n'+t.answer+'\n'+t.error).join('\n\n')],{type:'text/markdown'}))
  };
- $('forget').onclick=async()=>{if(confirm('Excluir esta conversa? Os arquivos serão mantidos.')){await call('forget',{chat:c.id});sync(await call('status'));if(c.id===chat)newChat();else menu()}}
+ $('forget').onclick=async()=>{if(confirm('Excluir esta conversa? Os arquivos serão mantidos.')){await call('forget',{chat:c.id});drafts.delete(draftId(S.project,c.id));if(c.id===chat){$('prompt').value='';images=[]}sync(await call('status'));if(c.id===chat)newChat();else menu()}}
 }
 $('menu').onclick=menu;
 async function files(){
@@ -263,7 +315,7 @@ function renderJob(j){ meter(j.quota);
  if(p&&p.id!==actionId){
     actionId=p.id;
     $('pending').innerHTML=`<div class="pending"><b>${esc(p.title)}</b><div dir="ltr">${esc(p.target)}</div><pre dir="ltr">${esc(p.preview)}</pre><div class="row">${btn('deny','Recusar')}${btn('approve','Permitir uma vez','primary')}</div></div>`;
-    const decide=async ok=>{await call('decide',{id:j.id,request:p.id,ok});$('pending').replaceChildren()};
+    const decide=async ok=>{await call('decide',{id:j.id,request:p.id,ok});if(current?.id===j.id&&actionId===p.id)$('pending')?.replaceChildren()};
     $('deny').onclick=()=>decide(false);$('approve').onclick=()=>decide(true);
     if(view==='activity')sheet.close();bottom()
  }else if(!p&&actionId){$('pending').replaceChildren();actionId=''}
@@ -285,16 +337,21 @@ async function poll(gen=generation){
  }catch(e){if(gen===generation&&e.name!=='AbortError')toast('Reconectando…')}
  if(gen===generation&&busy)jobTimer=setTimeout(()=>poll(gen),450)
 }
-async function choose(id){
+async function choose(id,turnId){
+ remember();
  const gen=++generation;
  shown='';actionId='';
  connection?.abort();clearTimeout(jobTimer);
  if(sheet.open)sheet.close();
- chat=id;current=null;working(false);turns=[];images=[];paintImages();$('prompt').value='';resize();paint();
+ chat=id;current=null;working(false);turns=[];restoreDraft();paint();
  if(id){
    const [t,j]=await Promise.all([call('turns',{chat:id}),call('poll',{chat:id})]);
    if(gen!==generation)return;
    turns=t;working(!!j.id);paint();if(j.id){current=j;renderJob(j);poll(gen)}
+   if(turnId){
+     const row=$('thread').children[t.findIndex(x=>x.turnId===turnId)];
+     if(row){row.classList.add('found');row.scrollIntoView({block:'start'});setTimeout(()=>row.classList.remove('found'),4500)}
+   }
  }
  refreshBoard()
 }
@@ -302,22 +359,31 @@ function newChat(){choose('')}
 $('new').onclick=newChat;
 async function submit(){
  if(updating)return;
+ if(composeProject!==S.project)return toast('Reabra a conversa no projeto atual.');
  if(!active().ready&&!busy)return settings();
  const prompt=$('prompt').value.trim();if(!prompt)return $('prompt').focus();
  const mode=$('mode').value;
  if(!busy&&['dev','auto'].includes(mode)&&!confirm((mode==='dev'?'A equipe poderá usar perfis configurados, compartilhar o projeto e fazer várias chamadas. ':'')+'Permitir gravações automáticas neste projeto durante a tarefa? O Lume salvará um checkpoint.'))return;
  updating=true;
- const gen=generation;
+ const gen=generation,from=draftId(composeProject,chat),sent=$('prompt').value,paths=JSON.stringify(images);
+ const consume=()=>{
+    const d=drafts.get(from);
+    if(d?.text===sent&&JSON.stringify(d.images)===paths)drafts.delete(from);
+    if(draftId(composeProject,chat)===from&&$('prompt').value===sent&&JSON.stringify(images)===paths){
+      $('prompt').value='';images=[];paintImages();resize()
+    }
+ };
  try{
    if(busy){
      if(!current)return toast('Aguarde a conexão.');
      await call('steer',{id:current.id,text:prompt,images});
-     if(gen===generation){$('prompt').value='';images=[];paintImages();resize();toast('Orientação recebida para a próxima etapa.')}
+     consume();if(gen===generation)toast('Orientação recebida para a próxima etapa.')
      return
    }
    const r=await call('start',{chat,prompt,images,mode,web:$('web').getAttribute('aria-pressed')==='true'});
-   if(gen!==generation)return refreshBoard();
-   chat=r.chat;working(true);$('empty').hidden=true;$('prompt').value='';resize();images=[];paintImages();bottom();poll(gen);refreshBoard()
+   if(!S.chats.some(c=>c.id===r.chat))S.chats.unshift({id:r.chat,title:prompt.slice(0,64)});
+   consume();if(gen!==generation)return refreshBoard();
+   chat=r.chat;working(true);$('empty').hidden=true;bottom();poll(gen);refreshBoard()
  }finally{updating=false}
 }
 $('halt').onclick=()=>current&&call('stop',{id:current.id});

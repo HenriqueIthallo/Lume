@@ -3,7 +3,7 @@ import os,sys,json,base64,re,hashlib,tempfile,subprocess,shutil,ssl,zipfile,io
 from pathlib import Path
 import vault as v, gateway as g
 from vault import check,Notice
-VERSION='3.0.0'
+VERSION='3.0.1'
 def exe(name):
     for d in [Path(sys.prefix)/'bin',Path('/data/data/com.termux/files/usr/bin'),Path('/usr/bin'),Path('/usr/local/bin')]:
         if (d/name).is_file(): return str(d/name)
@@ -140,7 +140,26 @@ def pinned(args):
     check(v.digest(raw)==expected.lower() and package_info(raw)==ver,'Hash ou versão divergente. Aplicativo atual preservado.')
     activate(raw)
     print('Atualizado para',ver)
+def update_status():
+    app,backup,_,_,signed=paths()
+    src=v.PRIVATE/'source.json'
+    print('Lume',VERSION)
+    try:
+        if signed.exists(): print('Canal assinado ·',channel())
+        elif src.is_file(): print('GitHub com SHA-256 ·',repo(json.loads(src.read_bytes())['repo']))
+        else: print('Sem origem. Configure com lume update source DONO/REPO')
+    except (ValueError,Notice,KeyError,TypeError,OSError):
+        print('Origem inválida. Confira a configuração local.')
+    if backup.is_file():
+        try:
+            check(backup.stat().st_size<=12*1024*1024)
+            ver=package_info(backup.read_bytes())
+            print('Cópia local ·',ver,'·','lume update rollback' if semver(ver)[0] in (2,3) else 'incompatível')
+        except (OSError,ValueError,Notice,zipfile.BadZipFile,RuntimeError):
+            print('Cópia local inválida.')
+    else: print('Nenhuma cópia para reversão.')
 def update(args):
+    if args==['status']:return update_status()
     if args and args[0]=='source':
         check(len(args)==2,'Use lume update source DONO/REPO')
         return track(args[1])
@@ -186,7 +205,7 @@ def update(args):
     print('Lume atualizado para',version,'· execute lume novamente.')
 
 FILES="__main__.py agent.py gateway.py vault.py checks.py rate.py releases.py scene.py blender_driver.py roblox.py studio.py projects.py extension.py index.html ui.js extra.js ui.css VERSION LEIA-ME.md build.py engines.py geometry.py creative.py islands.py queuehub.py work.js tests3.py".split()
-STAMP='e6a081281abed7b7aacff1e275bffc44adb7966a7ba216e01289d32825a3d5aa'
+STAMP='1bdc4e76fb5081011e4c4ad7892c6658be8606fd14cb133e688c1610b0423655'
 def audited(raw):
     check(package_info(raw)==VERSION,'Versão inesperada.')
     text={}

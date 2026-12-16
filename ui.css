@@ -146,3 +146,10 @@ code{background:var(--soft);padding:2px 4px;border-radius:4px}
 @media(max-width:390px){#queuebar{padding:0 6px 4px}.hero>svg{max-height:11dvh}#queuebar button{padding:4px 5px}}
 @media(max-height:540px){#queuebar{display:none}}
 
+
+#search{width:100%;border-radius:14px;padding:12px 14px;font-size:16px;margin-block:5px 12px}
+#matches:not(:empty){border-bottom:1px solid var(--line);margin-bottom:10px}
+.tile.result{margin:0;min-width:0}
+.tile.result b,.tile.result small{display:block}
+.tile.result small{margin-top:4px;overflow-wrap:anywhere}
+.turn.found{box-shadow:inset 3px 0 var(--accent);padding-left:12px;scroll-margin-top:10px}

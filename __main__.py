@@ -59,7 +59,8 @@ def api(op,x):
     if op in ('save','remove'):
         check(not any(j.p['name']==x['name'] for j in hub.running()),'Perfil em uso por um agente.')
     if op=='forget':check(not hub.current(chat),'Conversa em andamento.')
-    if op=='turns': return v.history(chat,300)
+    if op=='turns': return v.history(chat,300,ids=True)
+    if op=='search_chats':return v.search_chats(x.get('query'))
     if op=='models': return g.models(g.profile(x))
     if op=='files':
         return dict(files=v.files(),edits=v.sql('SELECT path,stamp,after FROM edits WHERE project=? ORDER BY rowid DESC',pr.current()))
@@ -210,6 +211,7 @@ def main():
     os.umask(0o077)
     cmd=sys.argv[1] if len(sys.argv)>1 else 'web'
 
+    if sys.argv[1:]==['update','status']:return releases.update_status()
     if cmd in ('--help','ajuda','-h'):
         with zipfile.ZipFile(APP) as z: print(z.read('LEIA-ME.md').decode())
         return

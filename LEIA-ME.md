@@ -1,4 +1,4 @@
-# Lume 3.0 para Termux
+# Lume 3.0.1 para Termux
 
 Servidor de chat no aparelho com agentes, arquivos e ferramentas de criação. A inferência usa o provedor escolhido.
 
@@ -14,6 +14,12 @@ O instalador verifica as dependências, confere o ZIP interno, executa testes e 
 O ZIP é o próprio programa, com todo o código-fonte. Não o extraia na pasta de trabalho. A instalação mantém as configurações. A primeira execução migra o histórico e as edições do Lume 1 para o projeto Principal. Não reinstale o Lume 1 sobre a base migrada.
 
 Execute `lume` sempre que quiser abrir o painel. Se o Android não abrir o navegador, use o endereço completo mostrado no Termux. O trecho depois de # dá acesso ao painel, mantenha-o privado. Ctrl+C encerra a sessão. Para ver o estado enquanto o painel roda, use lume agents em outra sessão.
+
+## Novidades da 3.0.1
+
+- Abra o menu para conferir a versão e buscar títulos, perguntas, respostas e orientações do projeto ativo. Digite dois caracteres para pesquisar mensagens. A busca ignora acentos e maiúsculas, exibe um trecho por conversa e leva até a mensagem. Considera até 300 interações recentes do projeto, com limite de processamento e até 40 conversas encontradas pelo conteúdo.
+- Alterne entre conversas na mesma aba para recuperar texto, imagens selecionadas, modo e opção Web. Até 30 rascunhos ficam em memória. Cada projeto tem um espaço para mensagem nova. Recarregar ou fechar a página apaga os rascunhos. O envio limpa o rascunho correspondente.
+- Use `lume update status` para conferir a versão, a origem e a cópia disponível para reversão, inclusive com o painel aberto. Essa consulta é local.
 
 ## Tarefas, sessões e equipe
 
@@ -116,7 +122,9 @@ Se o motor estiver indisponível, baixe a exportação Blender e use seu guia em
 
 Feche o painel com Ctrl+C. O modo por hash usa a origem pública registrada no instalador, sem credenciais GitHub. O Lume consulta VERSION na branch main. Havendo uma versão superior, exige o SHA-256 do **ZIP** da versão recebido por um canal confiável. Não use o hash do instalador .sh. Sem o valor correto a atualização é cancelada. O programa testa o pacote antes de ativá-lo.
 
+    lume update status
     lume update check
+    lume update sha256 HASH_DO_ZIP
     lume update
     lume update rollback
 

@@ -1,8 +1,14 @@
-# Lume 3.0 para Termux
+# Lume 3.0.1 para Termux
 
 Agentes paralelos, chat com streaming, criação de jogos Roblox e modelos 3D no navegador do celular.
 
 [Instalador](./Lume-3.sh?raw=true) · [ZIP do aplicativo](./Lume-3.zip?raw=true) · [Guia e comandos](LEIA-ME.md)
+
+## Novidades
+
+O menu mostra a versão exata e pesquisa o conteúdo de mensagens recentes do projeto. O painel mantém os rascunhos ao trocar de conversa na mesma aba. O comando `lume update status` mostra o canal de atualização e a cópia disponível para reversão.
+
+Quem já tem a versão 3.0.0 com a origem configurada pode fechar o painel com Ctrl+C e usar `lume update`. Informe o SHA-256 do ZIP fornecido pelo mantenedor. Para configurar a origem pública pela primeira vez, use `lume update source DONO/Lume` com o nome da conta no lugar de DONO.
 
 ## Instalação pelo celular
 
