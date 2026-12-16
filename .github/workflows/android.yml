@@ -1,0 +1,18 @@
+name: Validação Android
+on:
+  push:
+    branches: [android-lume]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+          python3 -m zipfile -t Lume-3.zip
+          java -version
