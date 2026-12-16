@@ -13,7 +13,7 @@ def select(name,create=False):
     with v.LOCK:
         ns=names()
         if create and name not in ns:
-            check(len(ns)<60,'Limite de 60 projetos.')
+            check(len(ns)<2000,'Limite de 2000 projetos.')
             ns.append(name)
             v.put('projects',ns)
         check(name in ns,'Projeto não encontrado.')
@@ -41,7 +41,7 @@ def init():
             v.sql("ALTER TABLE "+table+" ADD COLUMN project TEXT DEFAULT 'Principal'")
     select(v.get('active_project',DEFAULT))
 def settings():
-    return dict(project=current(),projects=names(),memory=v.get(setting('notes'),''),rights=v.get(setting('rights'),{}))
+    return dict(isolated=isolated(),project=current(),projects=names(),memory=v.get(setting('notes'),''),rights=v.get(setting('rights'),{}))
 def secrets():
     values=[p.get('key','') for p in v.get('providers',{}).values()]
     values.extend(json.loads(x['v']) for x in v.sql("SELECT v FROM settings WHERE k LIKE 'scope/%/roblox-key'"))
@@ -59,6 +59,7 @@ def sanitized(text):
     return text
 def safer_file(path):
     v.parts(path)
+    check(not re.search(r'(?i)(?:^|/)(?:credentials?|secrets?|private|senhas?|tokens?|chaves?|auth)(?:/|$)|[.](?:keystore|jks|pfx|p12|kdbx|env|sqlite3?)(?:[.-]|$)',path),'Arquivo confidencial bloqueado.')
     check(not re.search(r'(?i)(?:^|/)(?:env|credentials?|secrets?|id_rsa|id_ed25519|tokens?|passwd|cookies?)(?:\.|/|$)|\.(?:env|key|pem|pfx|p12|kdbx|db|sqlite3?)$',path),'Arquivo confidencial bloqueado.')
     return path
 def unpack(raw,prefix=''):
@@ -146,3 +147,30 @@ def workspace(op,d):
     if op=='importzip': return {'total':importzip(v.read(d['path']),d['folder'])}
     raise Notice('Ação inválida.')
 
+
+def new_session(label=''):
+    """Allocate a new private project. Never reuse an existing directory."""
+    sanitized(label)
+    base=re.sub(r'[^\w -]','',label).strip(' -')[:30] or 'Sessão'
+    check(len(names())<2000,'Limite de projetos atingido.')
+    with v.LOCK:
+        name=base+'-'+v.uid()[:8]
+        check(name not in names())
+        root=os.open(v.WORK,v.DIR)
+        try:
+            try:os.mkdir('.projetos',0o700,dir_fd=root)
+            except FileExistsError:pass
+            parent=os.open('.projetos',v.DIR,dir_fd=root)
+            try:os.mkdir(name,0o700,dir_fd=parent)
+            finally:os.close(parent)
+        finally:os.close(root)
+        select(name,True)
+        v.put(setting('isolated'),True)
+        return name
+def isolated():return bool(v.get(setting('isolated'),False))
+def recent():
+    hidden=set()
+    for row in v.sql('SELECT chat,data FROM tasks WHERE project=?',current()):
+        data=json.loads(row['data'])
+        if data.get('parent'):hidden.add(row['chat'])
+    return next((c['id'] for c in v.chats() if c['id'] not in hidden),'')

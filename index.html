@@ -8,8 +8,10 @@
 <button id="project"><i data-i="folder"></i><span id="workspace" class="clip">Principal</span></button>
 <button id="rbx"><i data-i="roblox"></i>Roblox</button>
 <button id="design"><i data-i="box"></i>3D</button>
-<button id="savepoint" aria-label="Checkpoints"><i data-i="retry"></i></button>
-</nav><div id="queuebar"><button id="board"><i data-i="pulse"></i>Tarefas <span id="counter">0</span></button><div id="tabs"></div><button id="team" aria-label="Equipe"><i data-i="spark"></i>Equipe</button></div><section id="scroll">
+<button id="studioToggle">Blender</button><button id="savepoint" aria-label="Checkpoints"><i data-i="retry"></i></button>
+</nav><div id="queuebar"><button id="board"><i data-i="pulse"></i>Tarefas <span id="counter">0</span></button><div id="tabs"></div><button id="team" aria-label="Equipe"><i data-i="spark"></i>Equipe</button></div><section id="atelier" hidden><canvas width="800" height="450" id="atelierCanvas"></canvas>
+<div id="studioInfo"></div><div class="tools3"><button id="objects3">Objetos</button><button id="add3">+ Forma</button><button id="export3">Exportar</button><button id="more3" aria-label="Ampliar">⛶</button><input type="range" id="studioZoom" min=".25" max="4" step=".05" value="1" aria-label="Zoom"></div></section>
+<section id="scroll">
 <div id="empty">
 <div class="hero">
 <svg viewBox="0 0 236 122" width="236" height="122" aria-hidden="true">
@@ -30,7 +32,7 @@
 </div>
 <div id="thread"></div><div id="live"></div>
 </section>
-<footer><div class="bar" id="livebar" hidden><small id="stats" class="fill"></small><button id="halt" class="danger" aria-label="Interromper">Parar</button><button class="secondary" id="pause">Pausar</button></div>
+<footer><div class="bar" id="livebar" hidden><small id="stats" class="fill"></small><button class="secondary" id="jumpEnd" aria-label="Ir ao fim">↓</button><button id="halt" class="danger" aria-label="Interromper">Parar</button><button class="secondary" id="pause">Pausar</button></div>
 <div id="composer">
 <div id="attachments"></div>
 <textarea rows="1" placeholder="Peça algo ao Lume…" id="prompt" aria-label="Mensagem" maxlength="60000"></textarea>

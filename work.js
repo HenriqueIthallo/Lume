@@ -187,3 +187,95 @@ function gamePanel(){
 }
 $('board').onclick=board;$('team').onclick=teamPanel;
 
+
+let studioOn=false,revision=null,model3={objects:[]},watch3,studioSeq=0;
+function studioClose(){
+ studioOn=false;studioSeq++;clearTimeout(watch3);revision=null;model3={objects:[]};
+ $('atelier').hidden=true;$('atelier').classList.remove('wide');$('studioToggle').setAttribute('aria-pressed','false');
+ document.body.classList.remove('inStudio');
+ $('atelierCanvas').release?.();$('atelierCanvas').release=null;
+ $('prompt').placeholder=busy?'Oriente o agente enquanto trabalha…':'Peça algo ao Lume…'
+}
+async function studioOpen(){
+ if(studioOn)return;
+ studioOn=true;document.body.classList.add('inStudio');
+ $('atelier').hidden=false;$('studioToggle').setAttribute('aria-pressed','true');
+ $('prompt').placeholder='Descreva o modelo ou peça uma mudança…';
+ $('studioInfo').textContent='Abrindo Estudio.json…';
+ await pullScene()
+}
+function paintStudio(result){
+ const c=$('atelierCanvas');
+ if(result.scene){
+   preview(c,result.parts,$('studioZoom'));model3=result.scene;revision=result.hash
+ }
+ $('studioInfo').textContent=(result.desktop||'Edição local')+' · '+(model3.objects.length?model3.objects.length+' objetos · '+c.dataset.engine:'Adicione uma forma ou peça um modelo')
+}
+async function pullScene(){
+ const seq=++studioSeq;
+ clearTimeout(watch3);
+ try{
+   if(!document.hidden||!revision){
+    const r=await call('atelier',{known:revision});
+    if(seq===studioSeq)paintStudio(r)
+   }
+ }catch(e){if(seq===studioSeq)$('studioInfo').textContent=e.message}
+ finally{if(seq===studioSeq&&studioOn)watch3=setTimeout(pullScene,busy||S.desktop?850:2200)}
+}
+$('studioToggle').onclick=()=>studioOn?studioClose():studioOpen();
+$('more3').onclick=()=>$('atelier').classList.toggle('wide');
+function sceneObjects(){
+ openPanel('Objetos · Estudio.json',`<p class="hint">O chat atualiza esta cena automaticamente. Para abrir o Blender completo, feche o servidor e execute <code>lume studio</code> com o Termux:X11 ativo.</p>
+ ${btn('newShape','Adicionar forma','primary')}${model3.objects.map((o,i)=>`<button class="tile" data-part="${i}"><i style="background:${o.color};width:16px;height:16px;border-radius:4px"></i>${esc(o.name)} · ${esc(o.type)}</button>`).join('')}
+ ${btn('undo3','Desfazer última edição')}${btn('from3','Importar cena JSON')}`,'objects3');
+ panel.querySelectorAll('[data-part]').forEach(b=>b.onclick=()=>editPart(+b.dataset.part));
+ $('newShape').onclick=()=>editPart(-1);
+ $('undo3').onclick=async()=>{if(confirm('Desfazer a última edição da cena?')){await call('undo',{path:'Estudio.json'});sheet.close();pullScene()}};
+ $('from3').onclick=async()=>{
+   const files=(await call('files')).files.filter(f=>f.path.endsWith('.json')&&f.size<=512000&&f.path!=='Estudio.json');
+   const hash=revision;
+   openPanel('Importar cena',files.map((f,i)=>btn('load'+i,esc(f.path),'tile')).join('')||'<p>Sem outros JSON de até 512 kB.</p>');
+   files.forEach((f,i)=>$('load'+i).onclick=async()=>{
+     const data=JSON.parse((await call('open',{path:f.path})).text);
+     if(hash==='-'||confirm('Substituir Estudio.json?'))await saveStudio(data,hash)
+   })
+ }
+}
+async function saveStudio(scene,hash){
+ if(!studioOn||hash===null)throw Error('Reabra o estúdio.');
+ const result=await call('atelier',{scene,hash});
+ if(!studioOn)return;
+ studioSeq++;paintStudio(result);sheet.close();pullScene()
+}
+function editPart(i){
+ const hash=revision,data=structuredClone(model3),obj=data.objects[i]||{name:'Peça '+(data.objects.length+1),type:'box',color:'#EB8A45',pos:[0,0,0],rot:[0,0,0],size:[1,1,1]};
+ const axes=(key,title)=>`<h3>${title}</h3><div class="axes">${obj[key].map((x,n)=>field2(key+n,'XYZ'[n],x,'number')).join('')}</div>`;
+ openPanel(i<0?'Adicionar forma':obj.name,`${field2('objectName','Nome',obj.name)}
+ <div class="axes"><label class="field">Forma<select id="shape3">${opt2(obj.type==='mesh'?{mesh:'Malha'}:{box:'Cubo',sphere:'Esfera',cone:'Cone',cylinder:'Cilindro',torus:'Anel'},obj.type)}</select></label>${field2('color3','Material',obj.color,'color')}</div>
+ ${axes('pos','Posição')}${axes('size','Tamanho')}${axes('rot','Rotação em graus')}
+ ${section2(btn('savePart','Aplicar','primary')+(i>=0?btn('duplicate3','Duplicar')+(data.objects.length>1?btn('remove3','Remover','danger'):'') :''))}`,'edit3');
+ const apply=duplicate=>{
+   obj.name=$('objectName').value.trim();obj.type=$('shape3').value;obj.color=$('color3').value;
+   for(const key of ['pos','size','rot'])obj[key]=[0,1,2].map(n=>$(key+n).valueAsNumber);
+   if(!obj.name)return toast('Nome obrigatório.');
+   const next=structuredClone(model3);
+   if(duplicate){obj.name+=' cópia';obj.pos[0]+=obj.size[0]}
+   if(i<0||duplicate)next.objects.push(obj);else next.objects[i]=obj;
+   return saveStudio(next,hash)
+ };
+ $('savePart').onclick=()=>apply(false);
+ if(i>=0)$('duplicate3').onclick=()=>apply(true);
+ if($('remove3'))$('remove3').onclick=()=>{data.objects.splice(i,1);saveStudio(data,hash)}
+}
+$('objects3').onclick=sceneObjects;
+$('add3').onclick=()=>editPart(-1);
+$('export3').onclick=async()=>{
+ if(!model3.objects.length)return toast('Adicione uma forma primeiro.');
+ const scene=structuredClone(model3),d=await call('integrations');
+ const kinds=d.blender?['glb','obj','blend','png','mp4','zip']:['glb','obj','zip'];
+ openPanel('Exportar cena',field2('studioName','Nome sem extensão','Modelo-'+Date.now().toString().slice(-6))+section2(kinds.map(k=>btn('out'+k,k.toUpperCase())).join(''))+(d.blender?'':'<p>Para renderizar, execute <code>lume install blender</code>.</p>'));
+ for(const kind of kinds)$('out'+kind).onclick=async e=>{
+   const b=e.currentTarget;b.disabled=true;
+   try{const r=await call('generate',{kind,scene,path:$('studioName').value+'.'+kind});await download(r.path);toast('Salvo · '+r.path)}finally{b.disabled=false}
+ }
+};

@@ -1,6 +1,38 @@
-# Lume 3.0.5 para Termux
+# Lume 3.1.0 para Termux
 
 Servidor de chat no aparelho com agentes, arquivos e ferramentas de criação. A inferência usa o provedor escolhido.
+
+## Projetos e terminal na 3.1.0
+
+Use **Nova conversa** para criar uma pasta exclusiva em `~/Lume/.projetos/`. As conversas anteriores continuam nos projetos originais. A equipe de uma tarefa compartilha o projeto dela. O painel usa um projeto ativo por vez, inclusive nas outras abas. Tarefas em execução mantêm a própria pasta. A rolagem automática começa desligada. Ative no menu ou toque em ↓ para ir ao fim uma vez.
+
+O modo Autônomo vem selecionado em novas sessões. Ele pode criar, editar e apagar arquivos locais sem perguntar a cada passo. Para revisar cada escrita de texto, selecione Agente. O modo Leitura evita edições de arquivos. Os dados usados na conversa e os resultados das ferramentas seguem para os provedores configurados. Consultas web e operações externas sensíveis continuam com confirmação. Não guarde segredos na pasta do projeto. Os filtros não reconhecem todo conteúdo confidencial.
+
+Feche o servidor com Ctrl+C antes dos comandos de projeto. Use `lume agents` para acompanhar tarefas em outro terminal.
+
+    lume nova Jardim
+    lume sessoes
+    lume abrir "Nome completo mostrado em sessoes"
+    lume historico
+    lume exec "Crie uma página de apresentação em HTML"
+    lume modelar "Crie uma árvore com tronco e copa em etapas"
+    lume chat
+    lume ajuda
+
+Use `lume` seguido de pwd, ls, tree, grep TERMO, cat, head, tail, stat, sha256, wc, touch, mkdir, cp, mv ou rm. Use caminhos relativos. Para gravar um novo arquivo, execute `lume put notas.txt < entrada.txt`. Para reverter a última alteração, use `lume undo notas.txt`. No chat do terminal, use `/novo` e `/cli ls`. A ferramenta terminal do modelo usa uma lista fixa de comandos internos, sem shell livre. O isolamento é aplicado pelo Lume e não limita outros programas do Termux.
+
+## Modelagem ao vivo
+
+Em **Blender**, peça um modelo e acompanhe cada gravação em Estudio.json. Use Objetos para duplicar, remover ou transformar peças. WebGL acelera a prévia quando disponível. GLB, OBJ e o pacote ZIP funcionam sem instalar Blender.
+
+Para a interface completa, instale o [aplicativo Android Termux:X11](https://github.com/termux/termux-x11/releases/tag/nightly). No Termux, com o projeto selecionado, execute uma vez os dois primeiros comandos. Inicie o servidor X se ainda estiver parado e abra o aplicativo.
+
+    pkg install x11-repo && pkg install termux-x11-nightly
+    lume install blender
+    termux-x11 :1 &
+    DISPLAY=:1 lume studio
+
+No Blender abra a barra lateral com N e escolha Lume. Envie pedidos pelo painel ou pelo navegador. A sincronização vai do projeto aberto na inicialização para uma coleção do Blender e pausa ao trocar de projeto. Para vincular outra sessão, salve e reinicie o estúdio nela. Antes de modificar manualmente uma coleção, separe-a pelo painel. Edições manuais ficam no .blend e não voltam para o JSON. Versões anteriores ficam ocultas e podem consumir memória. Salve o .blend antes de encerrar. O modo gráfico pode exigir muita memória e usa renderização por software no Debian.
 
 ## Instalar ou atualizar a versão 2
 

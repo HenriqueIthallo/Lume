@@ -32,12 +32,12 @@ def install():
     atomic(binary,(f'#!{shell}\n# Lume launcher\nexec {shlex.quote(sys.executable)} -I {shlex.quote(str(dest))} "$@"\n').encode())
     print('Lume instalado. Digite lume para abrir ou lume chat para o terminal.')
 
-import queuehub as hub
+import queuehub as hub, atelier
 control=threading.RLock()
 token=secrets.token_urlsafe(32)
 def status():
     active=hub.running(pr.current())
-    return dict(**g.public(),**pr.settings(),version=releases.VERSION,quota=rate.meter(g.config()),chats=v.chats(),running=active[0].chat if active else '',roles=hub.ROLES)
+    return dict(**g.public(),**pr.settings(),version=releases.VERSION,desktop=atelier.active==pr.current(),recent=pr.recent(),follow=v.get("follow_chat",False),quota=rate.meter(g.config()),chats=v.chats(),running=active[0].chat if active else '',roles=hub.ROLES)
 def api(op,x):
     path=x.get('path','')
     chat=x.get('chat','')
@@ -51,7 +51,18 @@ def api(op,x):
     if op=='attachment':return hub.attachment(x)
     if op in ('stop','decide','pause','steer'):return hub.act(hub.find(x['id']),op,x)
     if op=='resume':return hub.resume(x['id'])
+    if op=='follow':
+        v.put('follow_chat',x.get('value') is True)
+        return {}
+    if op=='fresh':
+        pr.new_session()
+        return status()
+    if op=='atelier':return atelier.api(x)
     if op=='start':
+        if x.get('studio') is True:
+            check(not chat or not hub.current(chat),'Conversa ocupada.')
+            check(not x.get('images'),'Use o chat comum para imagens.')
+            return hub.launch(atelier.job(chat,x['prompt']))
         check(not chat or not hub.current(chat),'A conversa já tem uma tarefa.')
         return hub.launch(agent.Job(chat,x['prompt'],x['mode'],x.get('web') is True,x.get('images')))
     if op in ('restore','preferences','configure','importzip','cloud'):
@@ -127,9 +138,11 @@ class Handler(BaseHTTPRequestHandler):
             self.headers.get('Content-Type')!='application/json' or not self.path.startswith('/api/')):
             return self.respond(403,dict(error='Sessão inválida. Use o link atual do Termux.'))
         try:
+            self.connection.settimeout(30)
             n=int(self.headers.get('Content-Length',0))
             check(0<n<34000000,'Tamanho inválido.')
             obj=json.loads(self.rfile.read(n))
+            check(isinstance(obj,dict),'Requisição inválida.')
             op=self.path[5:]
             if op=='stream':
                 target=hub.find(obj.get('id'))
@@ -178,15 +191,21 @@ def serve(auto):
             hub.shutdown()
 
 def terminal():
-    print('Lume · /novo /arquivos /historico /abrir N /modo chat|read|work /web /sair')
-    mode='work'
+    print('Lume · /novo /arquivos /historico /abrir N /modo chat|read|work|auto /cli COMANDO /web /sair')
+    mode='auto' if pr.isolated() else 'work'
     web=False
-    chat=''
+    chat=pr.recent()
     while True:
         s=input(f'\n{mode}{" + web" if web else ""} › ').strip()
         if not s: continue
         if s=='/sair': return
-        if s=='/novo': chat=''; continue
+        if s=='/novo':
+            print(pr.new_session());chat='';mode='auto';web=False;continue
+        if s.startswith('/cli '):
+            import commands
+            try:print(agent.safe(commands.command(shlex.split(s[5:]))))
+            except (Notice,ValueError) as e:print(agent.explain(e))
+            continue
         if s=='/arquivos':
             for i in v.files(): print(agent.safe(i['path']),i['size'])
             continue
@@ -233,6 +252,9 @@ def main():
         if cmd=='instalar':return install()
         v.init()
         hub.init()
+        if cmd=='studio':
+            atelier.start(control)
+            return serve(True)
         if cmd=='agents':return hub.report()
         if cmd=='resume':
             print('Abra Tarefas para revisar e retomar as tarefas interrompidas.')
@@ -258,7 +280,11 @@ def main():
         elif cmd=='teste':
             import checks
             checks.local()
-        else: extension.cli(cmd,sys.argv[2:])
+        else:
+            import commands
+            if cmd in commands.READ|commands.WRITE|{'nova','sessoes','abrir','historico','put','undo','exec','modelar'}:
+                return commands.cli(cmd,sys.argv[2:])
+            extension.cli(cmd,sys.argv[2:])
 
 if __name__=='__main__':
     try: main()

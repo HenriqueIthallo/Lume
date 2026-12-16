@@ -16,8 +16,8 @@ function liveText(j){
     else node.textContent=text
  };
  paint(p,j.partial||'');$('thinking').hidden=!j.thought;
- if(j.thought){let near=q.scrollTop+q.clientHeight>=q.scrollHeight-50;paint(q,j.thought);if(near)q.scrollTop=q.scrollHeight}
- a.hidden=!j.args;if(j.args){a.textContent=j.args;a.scrollTop=a.scrollHeight}
+ if(j.thought){let near=q.scrollTop+q.clientHeight>=q.scrollHeight-50;paint(q,j.thought);if(follow&&near)q.scrollTop=q.scrollHeight}
+ a.hidden=!j.args;if(j.args){a.textContent=j.args;if(follow)a.scrollTop=a.scrollHeight}
  $('stats').textContent=(j.paused?'Pausa no próximo passo · ':'')+'Etapa '+j.t.step+(j.estimate?' · ≈'+statsNum(j.estimate)+' tokens · ≈'+(j.rate||0)+' t/s':' · '+(j.wait||0)+' s');
  $('pause').textContent=j.paused?'Retomar':'Pausar'
 }
@@ -58,7 +58,7 @@ async function projectsPanel(){
  <label class="field">Memória enviada ao modelo<textarea maxlength="12000" id="memory" placeholder="Regras e decisões do projeto"></textarea></label>
  ${section2(btn('savePr','Salvar preferências','primary'))}`,'projects');
  $('memory').value=d.memory;
- const change=async(name,create)=>{sync(await call('switch',{name,create}));await choose('');toast('Projeto · '+S.project)};
+ const change=async(name,create)=>{sync(await call('switch',{name,create}));await choose(S.recent||'');toast('Projeto · '+S.project)};
  $('selectPr').onchange=e=>change(e.target.value,false);
  $('addPr').onclick=()=>change($('newPr').value.trim(),true);
  $('checkpoints').onclick=snapPanel;
@@ -166,43 +166,85 @@ async function robloxPanel(){
 }
 $('project').onclick=projectsPanel;$('rbx').onclick=robloxPanel;$('savepoint').onclick=snapPanel;
 
-function preview(canvas,items){
- const ctx=canvas.getContext('2d');
- let yaw=.61,pitch=.45,prev=null,zoom=1;
- const lower=[Infinity,Infinity,Infinity],upper=lower.map(x=>-x);
- for(const item of items)for(const pt of item.points)pt.forEach((x,i)=>{lower[i]=Math.min(lower[i],x);upper[i]=Math.max(upper[i],x)});
- const mid=upper.map((q,i)=>(q+lower[i])/2);
- const extent=Math.hypot(...upper.map((q,i)=>q-lower[i]))||1;
- function draw(){
-  const k=zoom*450/extent;
-  const co=Math.cos(yaw),si=Math.sin(yaw),ct=Math.cos(pitch),st=Math.sin(pitch);
-  function project([x,y,z]){
-    x-=mid[0];y-=mid[1];z-=mid[2];
-    const u=x*co-y*si,v=x*si+y*co;
-    return [400+k*u,226+k*(v*st-z*ct),k*(v*ct+z*st)]
-  }
-  ctx.clearRect(0,0,800,450);const faces=[];
-  for(const m of items){
-    const pts=m.points.map(project);
-    for(const f of m.faces){
-      const a=f.map(i=>pts[i]);const [x,y,z]=a[0];let normal=[0,0,0];
-      for(let i=1;i<a.length-1;i++){
-        const [u,v,w]=a[i],[r,s,t]=a[i+1];
-        normal[0]+=(v-y)*(t-z)-(w-z)*(s-y);normal[1]+=(w-z)*(r-x)-(u-x)*(t-z);normal[2]+=(u-x)*(s-y)-(v-y)*(r-x)
-      }
-      const len=Math.hypot(...normal);if(!len)continue;
-      const intensity=.63+.42*Math.abs((normal[0]*.42+normal[1]*.74-normal[2]*.51)/len);
-      const color=[1,3,5].map(j=>Math.min(255,Math.round(parseInt(m.color.slice(j,j+2),16)*intensity)));
-      faces.push({poly:a,z:a.reduce((sum,q)=>sum+q[2],0)/a.length,c:'rgb('+color.join(',')+')'})
-    }
-  }
-  faces.sort((a,b)=>a.z-b.z);
-  for(const {poly,c} of faces){ctx.fillStyle=c;ctx.strokeStyle=c;ctx.lineWidth=.8;ctx.beginPath();for(let i=0;i<poly.length;i++)ctx.lineTo(poly[i][0],poly[i][1]);ctx.closePath();ctx.fill();ctx.stroke()}
+function preview(canvas,items,slider=$('zoom')){
+ const state=canvas.camera||{yaw:.61,pitch:.45,zoom:1};
+ canvas.release?.();canvas.camera=state;
+ if(slider)slider.value=state.zoom;
+ const lo=[Infinity,Infinity,Infinity],hi=lo.map(x=>-x);
+ let count=0;
+ for(const m of items){
+   for(const p of m.points)for(let i=0;i<3;i++){lo[i]=Math.min(lo[i],p[i]);hi[i]=Math.max(hi[i],p[i])}
+   for(const f of m.faces)count+=f.length-2
  }
- canvas.onpointerdown=e=>{prev=e;canvas.setPointerCapture(e.pointerId)};
- canvas.onpointermove=e=>{if(!prev)return;yaw-=(e.clientX-prev.clientX)*.013;pitch=Math.max(-1.5,Math.min(1.5,pitch+(e.clientY-prev.clientY)*.014));prev=e;draw()};
- canvas.onpointerup=canvas.onpointercancel=()=>prev=null;
- $('zoom').oninput=e=>{zoom=+e.target.value;draw()};
+ const mid=lo.map((x,i)=>(x+hi[i])/2),scale=2/(Math.hypot(...hi.map((x,i)=>x-lo[i]))||1);
+ const tri=new Float32Array(count*27);
+ let k=0;
+ for(const m of items){
+   const points=m.points.map(p=>p.map((x,i)=>(x-mid[i])*scale)),rgb=[1,3,5].map(i=>parseInt(m.color.slice(i,i+2),16)/255);
+   for(const f of m.faces)for(let i=2;i<f.length;i++){
+    const a=points[f[0]],b=points[f[i-1]],c=points[f[i]];
+    const u=b[0]-a[0],v=b[1]-a[1],w=b[2]-a[2],x=c[0]-a[0],y=c[1]-a[1],z=c[2]-a[2];
+    const n=[v*z-w*y,w*x-u*z,u*y-v*x],len=Math.hypot(...n)||1;
+    for(const p of [a,b,c]){tri.set(p,k);tri.set(n.map(q=>q/len),k+3);tri.set(rgb,k+6);k+=9}
+   }
+ }
+ let gl=canvas.getContext('webgl',{antialias:true,alpha:true,depth:true});
+ if(!gl?.createShader)gl=null;
+ let render,free=()=>{},frame=0,last=0,prev=null;
+ if(gl){
+  const pg=gl.createProgram();
+  function shader(type,source){
+   const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);
+   if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));
+   gl.attachShader(pg,s);gl.deleteShader(s)
+  }
+  shader(gl.VERTEX_SHADER,`attribute vec3 pos,norm,tint;uniform vec4 r;uniform vec2 size;varying mediump vec3 col;
+  vec3 turn(vec3 a){float v=dot(a.xy,r.yx);return vec3(a.x*r.x-a.y*r.y,a.z*r.z-v*r.w,v*r.z+a.z*r.w);}
+  void main(){vec3 q=turn(pos);gl_Position=vec4(q.xy*size,-q.z*.8,1.);col=tint*(.61+.45*abs(dot(turn(norm),vec3(.42,-.74,-.51))));}`);
+  shader(gl.FRAGMENT_SHADER,'precision mediump float; varying mediump vec3 col; void main(){gl_FragColor=vec4(col,1.);}');
+  gl.linkProgram(pg);if(!gl.getProgramParameter(pg,gl.LINK_STATUS))throw Error('Falha ao iniciar WebGL.');
+  gl.useProgram(pg);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
+  const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,tri,gl.STATIC_DRAW);
+  ['pos','norm','tint'].forEach((name,i)=>{const id=gl.getAttribLocation(pg,name);gl.enableVertexAttribArray(id);gl.vertexAttribPointer(id,3,gl.FLOAT,false,36,i*12)});
+  const rot=gl.getUniformLocation(pg,'r'),size=gl.getUniformLocation(pg,'size');
+  render=(co,si,ct,st,z)=>{
+    if(canvas.clientHeight&&canvas.clientWidth){
+      const width=Math.min(1600,Math.max(120,Math.round(canvas.height*canvas.clientWidth/canvas.clientHeight)));
+      if(canvas.width!==width)canvas.width=width
+    }
+    gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    z*=Math.min(1,canvas.width/canvas.height);gl.uniform4f(rot,co,si,ct,st);gl.uniform2f(size,z*canvas.height/canvas.width,z);gl.drawArrays(gl.TRIANGLES,0,count*3)
+  };
+  free=()=>{gl.deleteBuffer(buf);gl.deleteProgram(pg)}
+ }else{
+  const ctx=canvas.getContext('2d'),colors=[];if(canvas.style)canvas.style.objectFit='contain';
+  for(let i=0;i<tri.length;i+=27)colors.push('rgb('+[6,7,8].map(q=>Math.round(tri[i+q]*235)).join(',')+')');
+  render=(co,si,ct,st,z)=>{
+    const faces=[],step=prev?Math.max(1,Math.ceil(count/1400)):1;
+    for(let i=0;i<count;i+=step){
+      const a=[0,i];
+      for(let j=i*27;j<i*27+27;j+=9){
+        let v=tri[j]*si+tri[j+1]*co;
+        a.push(400+225*z*(tri[j]*co-tri[j+1]*si),225+225*z*(v*st-tri[j+2]*ct));a[0]+=v*ct+tri[j+2]*st
+      }
+      faces.push(a)
+    }
+    ctx.clearRect(0,0,800,450);faces.sort((a,b)=>a[0]-b[0]);
+    for(const [,i,x,y,u,v,r,s] of faces){ctx.fillStyle=colors[i];ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);ctx.lineTo(r,s);ctx.fill()}
+  }
+ }
+ canvas.dataset.engine=gl?'WebGL':'Canvas';
+ function draw(){frame=0;render(Math.cos(state.yaw),Math.sin(state.yaw),Math.cos(state.pitch),Math.sin(state.pitch),state.zoom)}
+ function schedule(){if(!frame)frame=requestAnimationFrame(draw)}
+ canvas.onpointerdown=e=>{if(prev)return;prev=e;canvas.setPointerCapture(e.pointerId)};
+ canvas.onpointermove=e=>{if(!prev||prev.pointerId!==e.pointerId)return;state.yaw-=(e.clientX-prev.clientX)*.013;state.pitch=Math.max(-1.5,Math.min(1.5,state.pitch+(e.clientY-prev.clientY)*.014));prev=e;schedule()};
+ canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(prev?.pointerId===e.pointerId){prev=null;schedule()}};
+ canvas.onwebglcontextlost=e=>e.preventDefault();
+ canvas.onwebglcontextrestored=()=>preview(canvas,items,slider);
+ if(slider)slider.oninput=e=>{state.zoom=+e.target.value;schedule()};
+ let resize;
+ if(gl&&typeof ResizeObserver!=='undefined'){resize=new ResizeObserver(schedule);resize.observe(canvas)}
+ canvas.release=()=>{resize?.disconnect();cancelAnimationFrame(frame);free();canvas.onwebglcontextrestored=null;canvas.onpointerdown=canvas.onpointermove=canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=null;if(slider)slider.oninput=null};
  draw()
 }
 async function scenePanel(){

@@ -25,7 +25,7 @@ window.addEventListener('unhandledrejection',e=>{e.preventDefault();err(e.reason
 async function call(action,data={},binary=false){
  const scope=S?.project;
  const r=await fetch('/api/'+action,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+secret,'X-Lume-Project':S?btoa(unescape(encodeURIComponent(S.project))):''},body:JSON.stringify(data)});
- if(scope&&scope!==S?.project&&!['switch','status'].includes(action))throw new Error('O projeto mudou.');
+ if(scope&&scope!==S?.project&&!['switch','status','fresh'].includes(action))throw new Error('O projeto mudou.');
  if(r.ok&&binary)return r.blob();
  const obj=await r.json();
  if(!r.ok)throw new Error(obj.error);
@@ -67,7 +67,7 @@ function remember(){
  }
 }
 function restoreDraft(){
- if(composeProject!==S.project){$('mode').value='work';modeSize()}
+ if(composeProject!==S.project){$('mode').value=S.isolated?'auto':'work';modeSize()}
  composeProject=S.project;
  const draft=drafts.get(draftId(composeProject,chat));
  $('prompt').value=draft?.text||'';
@@ -78,7 +78,8 @@ function restoreDraft(){
  if(draft)toast('Rascunho recuperado.')
 }
 function sync(s){
- if(!composeProject)composeProject=s.project;
+ if(!composeProject){composeProject=s.project;if(s.isolated){$('mode').value='auto';modeSize()}}
+ if(S&&S.project!==s.project)studioClose();
  meter(s.quota);
  S=s;$('workspace').textContent=S.project;$('modelname').textContent=friendly(active().model);
  $('connect').hidden=active().ready;$('connect').querySelector('span').textContent='Conectar à '+S.active;
@@ -155,8 +156,9 @@ function security(){
 }
 $('security').onclick=security;
 function menu(){
- openPanel('Lume '+S.version,`<input id="search" type="search" aria-label="Buscar no projeto" maxlength="100" placeholder="Buscar título ou mensagem…" autocomplete="off"><div id="matches"></div>${nav('boardMenu','pulse','Tarefas e sessões')}${nav('teamMenu','spark','Equipe e notificações')}${nav('skillsMenu','list','Biblioteca de habilidades')}${nav('projects','folder','Projetos e permissões')}${nav('games','roblox','Roblox e repositórios')}${nav('art','box','Blender e GLB')}${nav('snaps','retry','Checkpoints')}${nav('newchat','compose','Nova conversa')}${nav('explore','folder','Arquivos do projeto')}${nav('providers','key','Provedores e modelos')}${nav('log','pulse','Atividade e uso')}${nav('dark','moon','Alternar tema')}${nav('limits','shield','Como funciona a sandbox')}<hr>
+ openPanel('Lume '+S.version,`<input id="search" type="search" aria-label="Buscar no projeto" maxlength="100" placeholder="Buscar título ou mensagem…" autocomplete="off"><div id="matches"></div>${tick2('followChat','Rolagem automática',follow)}${nav('boardMenu','pulse','Tarefas e sessões')}${nav('teamMenu','spark','Equipe e notificações')}${nav('skillsMenu','list','Biblioteca de habilidades')}${nav('projects','folder','Projetos e permissões')}${nav('games','roblox','Roblox e repositórios')}${nav('art','box','Blender e GLB')}${nav('snaps','retry','Checkpoints')}${nav('newchat','compose','Nova conversa')}${nav('explore','folder','Arquivos do projeto')}${nav('providers','key','Provedores e modelos')}${nav('log','pulse','Atividade e uso')}${nav('dark','moon','Alternar tema')}${nav('limits','shield','Como funciona a sandbox')}<hr>
  <h3>Conversas</h3><div id="history"></div>`,'menu');
+ $('followChat').onchange=async e=>{const val=e.target.checked;await call('follow',{value:val});follow=val;bottom()};
  $('boardMenu').onclick=board;$('teamMenu').onclick=teamPanel;$('skillsMenu').onclick=skillsPanel;
  $('projects').onclick=projectsPanel;$('games').onclick=robloxPanel;$('art').onclick=scenePanel;$('snaps').onclick=snapPanel;$('newchat').onclick=newChat;$('explore').onclick=files;$('providers').onclick=()=>settings();$('log').onclick=activity;$('limits').onclick=security;
  $('dark').onclick=()=>{const d=!document.documentElement.classList.contains('dark');theme(d);localStorage.setItem('theme',d?'dark':'light')};
@@ -296,11 +298,15 @@ scrollbox.onclick=e=>{
  if(b.dataset.copy)copy(turns[+b.dataset.copy].answer);
  if(b.dataset.reuse){let t=turns[+b.dataset.reuse];$('prompt').value=t.user;images=t.images.slice();paintImages();resize();$('prompt').focus()}
 };
-function bottom(){scrollbox.scrollTop=scrollbox.scrollHeight}
+let follow=false;
+$('jumpEnd').onclick=()=>{scrollbox.scrollTop=scrollbox.scrollHeight};
+const grants=new Set();
+function bottom(){if(follow)scrollbox.scrollTop=scrollbox.scrollHeight}
 function paint(){
+ const savedScroll=scrollbox.scrollTop;
  $('empty').hidden=!!turns.length||busy;
  $('thread').innerHTML=turns.map((t,i)=>turnHTML(t,i)).join('');
- hydrate($('thread'));$('live').replaceChildren();shown='';actionId='';bottom()
+ hydrate($('thread'));$('live').replaceChildren();shown='';actionId='';if(follow)bottom();else scrollbox.scrollTop=savedScroll
 }
 function working(value){
  busy=value;$('livebar').hidden=!value;$('stats').textContent='Conectando…';$('send').innerHTML=ico('up');$('prompt').placeholder=value?'Oriente o agente enquanto trabalha…':'Peça algo ao Lume…'
@@ -343,7 +349,7 @@ async function choose(id,turnId){
  shown='';actionId='';
  connection?.abort();clearTimeout(jobTimer);
  if(sheet.open)sheet.close();
- chat=id;current=null;working(false);turns=[];restoreDraft();paint();
+ scrollbox.scrollTop=0;chat=id;current=null;working(false);turns=[];restoreDraft();paint();
  if(id){
    const [t,j]=await Promise.all([call('turns',{chat:id}),call('poll',{chat:id})]);
    if(gen!==generation)return;
@@ -355,15 +361,28 @@ async function choose(id,turnId){
  }
  refreshBoard()
 }
-function newChat(){choose('')}
+async function newChat(){
+ if(updating)return;
+ studioClose();
+ const next=await call('fresh');
+ sync(next);await choose('');
+ toast('Pasta exclusiva · '+S.project+' · edições locais automáticas.')
+}
 $('new').onclick=newChat;
 async function submit(){
+ if(busy&&studioOn&&current?.t?.role!=='Blender')return toast('A tarefa atual é do chat comum. Aguarde ou feche o editor para orientá-la.');
  if(updating)return;
  if(composeProject!==S.project)return toast('Reabra a conversa no projeto atual.');
  if(!active().ready&&!busy)return settings();
  const prompt=$('prompt').value.trim();if(!prompt)return $('prompt').focus();
  const mode=$('mode').value;
- if(!busy&&['dev','auto'].includes(mode)&&!confirm((mode==='dev'?'A equipe poderá usar perfis configurados, compartilhar o projeto e fazer várias chamadas. ':'')+'Permitir gravações automáticas neste projeto durante a tarefa? O Lume salvará um checkpoint.'))return;
+ if(!busy&&!studioOn&&(mode==='dev'||(mode==='auto'&&!S.isolated))){
+   const key=JSON.stringify([S.project,mode,S.active]);
+   if(!grants.has(key)){
+     if(!confirm((mode==='dev'?'A equipe poderá usar os perfis configurados e compartilhar os arquivos lidos. ':'')+'Permitir edições automáticas neste projeto até recarregar esta aba?'))return;
+     grants.add(key)
+   }
+ }
  updating=true;
  const gen=generation,from=draftId(composeProject,chat),sent=$('prompt').value,paths=JSON.stringify(images);
  const consume=()=>{
@@ -380,7 +399,7 @@ async function submit(){
      consume();if(gen===generation)toast('Orientação recebida para a próxima etapa.')
      return
    }
-   const r=await call('start',{chat,prompt,images,mode,web:$('web').getAttribute('aria-pressed')==='true'});
+   const r=await call('start',{chat,prompt,images,mode,studio:studioOn,web:$('web').getAttribute('aria-pressed')==='true'});
    if(!S.chats.some(c=>c.id===r.chat))S.chats.unshift({id:r.chat,title:prompt.slice(0,64)});
    consume();if(gen!==generation)return refreshBoard();
    chat=r.chat;working(true);$('empty').hidden=true;bottom();poll(gen);refreshBoard()
@@ -395,11 +414,13 @@ function modeSize(){$('mode').style.width=({work:51,dev:52,auto:75,read:50,chat:
 $('mode').onchange=()=>{modeSize();toast(({dev:'O coordenador pode criar agentes paralelos.',auto:'Edições locais automáticas com checkpoint.',work:'A IA pode propor alterações para você aprovar.',read:'A IA pode ler os textos do projeto.',chat:'Sem ferramentas de arquivos.'})[$('mode').value])};
 function web(v){$('web').setAttribute('aria-pressed',String(v));toast(v?'Cada URL pede sua autorização.':'Consultas a páginas desativadas.')}
 $('web').onclick=()=>web($('web').getAttribute('aria-pressed')!=='true');
-document.querySelectorAll('#ideas button').forEach((b,i)=>b.onclick=()=>{if(i===3)web(true);$('mode').value=['work','read','work','chat'][i];modeSize();$('prompt').value=b.dataset.p;resize();$('prompt').focus()});
+document.querySelectorAll('#ideas button').forEach((b,i)=>b.onclick=()=>{if(i===3)web(true);const edit=S.isolated?'auto':'work';$('mode').value=[edit,'read',edit,'chat'][i];modeSize();$('prompt').value=b.dataset.p;resize();$('prompt').focus()});
 async function init(){
  try{
    sync(await call('status'));
-   if(S.running)await choose(S.running);else await refreshBoard();setInterval(()=>{if(!document.hidden)refreshBoard().catch(()=>{})},2300)
+   follow=!!S.follow;
+   if(S.running||S.recent)await choose(S.running||S.recent);else await refreshBoard();
+   if(S.desktop)await studioOpen();setInterval(()=>{if(!document.hidden)refreshBoard().catch(()=>{})},2300)
  }catch(e){openPanel('Link de acesso',`<p>${esc(e.message)}</p><p>Abra o endereço completo que apareceu ao executar <code>lume</code>, incluindo a parte depois de #.</p>`)}
 }
 window.addEventListener("DOMContentLoaded",init);

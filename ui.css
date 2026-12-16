@@ -153,3 +153,22 @@ code{background:var(--soft);padding:2px 4px;border-radius:4px}
 .tile.result b,.tile.result small{display:block}
 .tile.result small{margin-top:4px;overflow-wrap:anywhere}
 .turn.found{box-shadow:inset 3px 0 var(--accent);padding-left:12px;scroll-margin-top:10px}
+#dock{overflow:auto;justify-content:safe center}
+#dock button{flex-shrink:0}
+#dock #project{max-width:26%}
+#dock #studioToggle{background:#fff2e6;color:#9a4611;border-color:#efc5a6}
+#dock #studioToggle[aria-pressed=true]{background:#ff9845;color:#22170e}
+#atelier{position:relative;flex:none;background:#22252b;color:#eee;border-radius:13px;margin:0 8px;overflow:hidden}
+#atelierCanvas{display:block;touch-action:none;width:100%;height:clamp(110px,26dvh,340px);background:radial-gradient(ellipse,#454955,#23262e)}
+#atelier.wide #atelierCanvas{height:52dvh}
+#studioInfo{position:absolute;top:7px;left:10px;color:#eceff6;background:#1119;padding:3px 7px;font-size:11px;border-radius:6px;pointer-events:none}
+.tools3{display:flex;padding:0 6px;align-items:center;gap:2px}
+.tools3 button{font-size:12px;min-height:34px;padding:6px;white-space:nowrap}
+.tools3 input{min-width:32px;flex:1;width:64px;accent-color:#ff9845}
+.axes{display:grid;grid-template-columns:repeat(auto-fit,minmax(70px,1fr));gap:8px}
+.axes input,.axes select{min-width:0;width:100%}
+.axes input[type=color]{height:45px;padding:3px}
+.inStudio #empty,.inStudio #plus,.inStudio .mode,.inStudio #web{display:none}
+.inStudio #composer .bar:before{content:'Blender · edição automática';color:var(--muted);font-size:12px}
+#scroll{overflow-anchor:none}
+@media(max-height:530px){.inStudio #atelier:not(.wide) #atelierCanvas{height:90px}.inStudio header,.inStudio #foot{display:none}.inStudio #dock{display:flex}}

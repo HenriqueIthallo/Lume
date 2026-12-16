@@ -56,25 +56,31 @@ def run_tool(job,name,a):
     path=a.get('arquivo','')
     job.gate()
     if path: pr.safer_file(path)
+    if name in ('ver_cena','modelar'):
+        import atelier
+        return atelier.tool(job,name,a)
+    if name=='terminal':
+        import commands,shlex
+        return pr.clean(commands.command(shlex.split(a['comando']),job))
     if name=='delegar':
         return hub.delegate(job,json.loads(a['equipe']))
     if name in ('imagem_cor','anexar','revisar_imagem','arvore','criar_jogo','inspecionar','compactar','validar_jogo','prever_cena','repositorio_arquivo','midia','analisar_luau','habilidade'):
         import creative
         return creative.run(job,name,a)
     if name=='checkpoint':
-        job.ask('Criar checkpoint?',pr.current(),'Serão mantidos os últimos oito checkpoints.')
+        if not job.autonomous:job.ask('Criar checkpoint?',pr.current(),'Serão mantidos os últimos oito checkpoints.')
         return pr.checkpoint()
     if name=='salvar_memoria':
         txt=pr.sanitized(a['texto'][:12000])
-        job.ask('Atualizar memória?',pr.current(),txt)
+        if not job.autonomous:job.ask('Atualizar memória?',pr.current(),txt)
         v.put(pr.setting('notes'),txt)
         return 'Memória atualizada.'
     if name=='importar_zip':
-        job.ask('Extrair arquivo?',path,a['pasta'])
+        if not job.autonomous:job.ask('Extrair arquivo?',path,a['pasta'])
         return str(pr.importzip(v.read(path),a['pasta']))+' itens extraídos.'
     if name=='duplicar':
         dest=pr.safer_file(a['destino'])
-        job.ask('Copiar arquivo?',path,dest)
+        if not job.autonomous:job.ask('Copiar arquivo?',path,dest)
         v.write(dest,v.read(path),'-')
         return dest
     if name=='blender':
@@ -85,15 +91,17 @@ def run_tool(job,name,a):
         return dest
     if name=='scripts_roblox':
         raw=v.read(path)
+        job.seen[path]=v.digest(raw)
         return pr.clean(js(studio.scripts(raw)) if a['indice']=='' else studio.scripts(raw,int(a['indice'])))[:36000]
     if name=='alterar_script':
         raw=v.read(path)
         i=int(a['indice'])
-        job.ask('Editar script do mapa?',path+' · '+str(i),diff(pr.sanitized(studio.scripts(raw,i)),a['codigo']))
+        if not job.autonomous:job.ask('Editar script do mapa?',path+' · '+str(i),diff(pr.sanitized(studio.scripts(raw,i)),a['codigo']))
+        if job.autonomous:check(job.seen.get(path)==v.digest(raw),'Releia o mapa antes de editar.')
         studio.edit(path,i,a['codigo'],v.digest(raw))
         return 'Atualizado com checkpoint.'
     if name=='lobby_reservado':
-        job.ask('Criar exemplo Luau?',path,studio.LOBBY)
+        if not job.autonomous:job.ask('Criar exemplo Luau?',path,studio.LOBBY)
         v.write(path,studio.LOBBY.encode(),'-')
         return path
     if name=='roblox_cloud': return roblox.run(job,a['acao'],json.loads(a['dados']))
@@ -104,7 +112,9 @@ def run_tool(job,name,a):
         job.ask('Consultar GitHub?',studio.REPOS[a['nome']],'Somente metadados públicos.')
         return js(studio.repo_info(a['nome']))
     if name=='plano': return a['passos'][:1600]
-    if name=='listar': return pr.clean(js(v.files()))[:28000]
+    if name=='listar':
+        import commands
+        return pr.clean(js([f for f in v.files() if commands.permitted(f['path'])]))[:28000]
     if name=='ler':
         raw=v.read(path)
         job.seen[path]=v.digest(raw)
@@ -195,6 +205,8 @@ class Job:
             self.tools+=creative.specs(spec,rights)
             if mode=='dev':
                 self.tools+=[spec('delegar','Distribua tarefas independentes, em arquivos distintos. Aguarde a síntese. Até quatro por grupo.',equipe='Array JSON serializado com objetos papel e tarefa. Papéis: '+', '.join(hub.ROLES))]
+        if edit and self.autonomous and pr.isolated():
+            self.tools+=[spec('terminal','Execute um único comando interno do projeto. Sem shell. ls, tree, pwd, cat, head, tail, wc, grep, stat, sha256, touch, mkdir, cp, mv, rm. Antes de mover ou apagar, leia o arquivo.',comando='Exemplo: cp base.lua novo.lua')]
         self.names={x['function']['name'] for x in self.tools}
         self.images=images or []
         self.pictures=self.pics(self.images)
@@ -307,6 +319,8 @@ class Job:
             msgs[0]['content']+='\nPara imagens de uma cor use só imagem_cor. Ela já anexa o PNG. Escolha uma cor se necessário. Evite etapas e arquivos extras. Use blender apenas para cenas 3D.'
         if 'blender' in self.names and not scene.executable():
             msgs[0]['content']+='\nBlender indisponível. A ferramenta blender só pode exportar glb, obj e zip. Ofereça o ZIP apenas se solicitado. Comando do usuário para instalar: lume install blender.'
+        if 'modelar' in self.names:
+            msgs[0]['content']=PROMPT+' Você modela no Blender. Use ver_cena primeiro e modelar para realizar o pedido. Trabalhe por etapas visuais curtas, gravando partes prontas. Ajuste objetos pelo nome, preserve o restante. Posição pos, tamanho size e rotação rot em XYZ. Cores #RRGGBB. Nome único por peça. Cena Estudio.json. Não peça confirmação extra. Resuma em uma frase.'
         previous=[]
         size=0
         for t in reversed(v.history(self.chat,20)):
