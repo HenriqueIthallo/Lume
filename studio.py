@@ -109,13 +109,18 @@ def result(ls,idx,code,found,data):
     check(found is not None,'Script não encontrado.')
     if code is not None: return data
     return found
+XML_HINT='Leitura de XML indisponível (pyexpat). Rode lume repair no Termux e reabra o Lume.'
+def xml_ready():
+    try:
+        import pyexpat
+        pyexpat.ParserCreate().Parse(b'<roblox/>',True)
+        return True
+    except (ImportError,OSError,AttributeError):return False
 def scripts(raw,idx=None,code=None):
     if raw.startswith(b'<roblox!'): return binary(raw,idx,code)
     check(not re.search(br'<!DOCTYPE|<!ENTITY',raw,re.I) and b'\x00' not in raw,'XML não permitido.')
-    try:
-        import xml.etree.ElementTree as ET
-        import pyexpat
-    except ImportError: raise Notice('O Python precisa do módulo pyexpat. Atualize python e libexpat.')
+    check(xml_ready(),XML_HINT)
+    import xml.etree.ElementTree as ET
     root=ET.fromstring(raw)
     check(root.tag=='roblox')
     found=None;ls=[]

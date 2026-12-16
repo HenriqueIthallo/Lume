@@ -153,8 +153,10 @@ function gamePanel(){
   try{
     const result=await call('makegame',{title:$('gameName').value,path:$('gameOut').value,seed:+$('gameSeed').value,save:$('gameSave').checked});
     if(!b.isConnected)return;
-    $('gameDone').innerHTML=`<p>Gerado localmente · ${result.relatorio.scripts} scripts. Falta testar no Studio.</p>${section2(btn('openPlace','Ver mapa')+btn('getPlace','RBXLX')+btn('getRojo','ZIP'))}`;
-    $('openPlace').onclick=()=>mapPanel(result.mapa);$('getPlace').onclick=()=>download(result.mapa);$('getRojo').onclick=()=>download(result.pacote)
+    const xml=!result.relatorio.sem_xml;
+    $('gameDone').innerHTML=`<p>Gerado localmente · ${result.relatorio.scripts} scripts. Falta testar no Studio.</p>${xml?'':'<p class="hint">Exportado sem releitura XML. Para inspecionar o mapa, execute lume repair no Termux.</p>'}${section2((xml?btn('openPlace','Ver mapa'):'')+btn('getPlace','RBXLX')+btn('getRojo','ZIP'))}`;
+    if(xml)$('openPlace').onclick=()=>mapPanel(result.mapa);
+    $('getPlace').onclick=()=>download(result.mapa);$('getRojo').onclick=()=>download(result.pacote)
   }finally{b.disabled=false}
  }
 }

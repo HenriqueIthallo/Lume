@@ -88,16 +88,35 @@ def urlparts(url,base=False):
           'Apenas HTTPS público na porta 443, sem credenciais ou fragmentos.')
     return u
 
+NAT64=ipaddress.ip_network('64:ff9b::/96')
 def allowed(ip):
     i=ipaddress.ip_address(ip)
+    if i.version==6 and i in NAT64:
+        # RFC 6052. The embedded IPv4 address must pass the regular public-only policy.
+        i=ipaddress.IPv4Address(i.packed[-4:])
     if not i.is_global or i.is_multicast or i.is_reserved or i.is_loopback or i.is_link_local: return False
     if i.version==6:
         return i in ipaddress.ip_network('2000::/3') and not i.sixtofour and not i.teredo and not i.is_site_local
     return True
 
+def resolve(host):
+    addresses=socket.getaddrinfo(host.rstrip('.')+'.',443,type=socket.SOCK_STREAM)
+    check(addresses and all(allowed(a[4][0]) for a in addresses),'O DNS retornou um destino local, privado ou reservado. Confira o provedor e execute lume rede no Termux.')
+    return addresses
+def network_report():
+    for label,host in [('Provedor ativo',urlparts(config()['base'],True).hostname),('GitHub','api.github.com'),('Atualizações','raw.githubusercontent.com')]:
+        try:
+            records=resolve(host)
+            kinds=set()
+            for rec in records:
+                ip=ipaddress.ip_address(rec[4][0])
+                kinds.add('NAT64' if ip in NAT64 else 'IPv'+str(ip.version))
+            print(label,'· DNS público ·',', '.join(sorted(kinds)))
+        except Notice:print(label,'· DNS bloqueado pela política de rede')
+        except OSError:print(label,'· falha na consulta DNS')
+    print('Diagnóstico DNS. Não testa chave, TLS ou disponibilidade do modelo.')
 def connect(host,timeout):
-    addresses=socket.getaddrinfo(host+'.',443,type=socket.SOCK_STREAM)
-    check(addresses and all(allowed(a[4][0]) for a in addresses),'Destino local, reservado ou privado bloqueado.')
+    addresses=resolve(host)
     # Use the validated numeric sockaddr directly. TLS still authenticates the original name.
     for fam,typ,proto,_,addr in addresses[:5]:
         s=socket.socket(fam,typ,proto)

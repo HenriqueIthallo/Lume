@@ -1,8 +1,12 @@
-# Lume 3.0.1 para Termux
+# Lume 3.0.2 para Termux
 
 Agentes paralelos, chat com streaming, criação de jogos Roblox e modelos 3D no navegador do celular.
 
 [Instalador](./Lume-3.sh?raw=true) · [ZIP do aplicativo](./Lume-3.zip?raw=true) · [Guia e comandos](LEIA-ME.md)
+
+## Conexão em redes móveis e recuperação
+
+A versão 3.0.2 suporta o prefixo padrão de NAT64 para destinos públicos. Use `lume rede` para diagnosticar o DNS. Se o Python tiver problemas no módulo pyexpat, o instalador oferece um reparo. Enquanto o XML estiver indisponível, o chat e a geração local de jogos continuam funcionando. Confira os mapas no Studio antes de publicar. Ao registrar uma origem explícita, o Lume arquiva o canal literal de exemplo DONO/REPO sem remover chaves.
 
 ## Novidades
 

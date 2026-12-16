@@ -29,9 +29,15 @@ def cli(cmd,args):
     required={'base':{'openssl':'openssl-tool','zstd':'zstd'},'blender':{},'video':{'ffmpeg':'ffmpeg'},'avisos':{'termux-notification':'termux-api'}}[kind]
     missing=[p for n,p in required.items() if not binary(n)]
     if cmd=='repair':
-        try:import pyexpat
-        except ImportError:missing.append('libexpat')
+        import studio
+        if not studio.xml_ready():
+            print('pyexpat falhou. Conferindo versões de python e libexpat pelo Termux.',flush=True)
+            missing.extend(['python','libexpat'])
     pkg(missing)
+    if cmd=='repair':
+        test=[sys.executable,'-I','-c',"import pyexpat;pyexpat.ParserCreate().Parse(b'<ok/>',True)"]
+        check(run(test,visible=True),'O XML continua indisponível. Confira os pacotes do Termux. Chat e exportação continuam disponíveis.')
+        print('Leitura XML funcionando.')
     if kind=='avisos':print('Instale também o aplicativo Termux:API compatível e permita notificações no Android.')
     if kind!='blender':
         check(all(binary(n) for n in required),'Dependências ausentes.')

@@ -124,6 +124,7 @@ def stream(handler,job):
 
 def cli(cmd,args):
     if cmd=='update': releases.update(args)
+    elif cmd=='rede': g.network_report()
     elif cmd=='github':
         check(len(args)<=1,'Use lume github [nome-novo].')
         releases.github(*args)
@@ -164,8 +165,7 @@ def cli(cmd,args):
                 try: print(x,releases.exe(x))
                 except Notice: print(x,'indisponível')
             print('Motores isolados:',studio.available())
-            try: import pyexpat; print('XML disponível.')
-            except ImportError: print('Verifique python e libexpat.')
+            print('XML disponível.' if studio.xml_ready() else studio.XML_HINT)
             print('Espaço livre:',shutil.disk_usage(v.PRIVATE).free//2**20,'MiB')
     else: print('Consulte lume ajuda.')
 

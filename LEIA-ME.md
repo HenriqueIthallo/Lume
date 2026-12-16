@@ -1,4 +1,4 @@
-# Lume 3.0.1 para Termux
+# Lume 3.0.2 para Termux
 
 Servidor de chat no aparelho com agentes, arquivos e ferramentas de criação. A inferência usa o provedor escolhido.
 
@@ -14,6 +14,12 @@ O instalador verifica as dependências, confere o ZIP interno, executa testes e 
 O ZIP é o próprio programa, com todo o código-fonte. Não o extraia na pasta de trabalho. A instalação mantém as configurações. A primeira execução migra o histórico e as edições do Lume 1 para o projeto Principal. Não reinstale o Lume 1 sobre a base migrada.
 
 Execute `lume` sempre que quiser abrir o painel. Se o Android não abrir o navegador, use o endereço completo mostrado no Termux. O trecho depois de # dá acesso ao painel, mantenha-o privado. Ctrl+C encerra a sessão. Para ver o estado enquanto o painel roda, use lume agents em outra sessão.
+
+## Conexão e XML na 3.0.2
+
+- `lume rede` consulta apenas o DNS do provedor ativo e dos dois servidores GitHub. Mostra as famílias de endereços sem imprimir IPs ou credenciais. O prefixo NAT64 padrão é aceito somente quando o IPv4 interno passa pela política de endereços públicos. A conexão HTTPS mantém a validação do certificado do domínio original.
+- A instalação com uma origem explícita arquiva o canal de exemplo literal `DONO/REPO` na pasta privada e preserva as chaves. Canais assinados reais mantêm prioridade. Para recuperar a configuração em uma instalação existente, use `lume update source` seguido do nome real da conta e do repositório separados por barra.
+- O instalador testa a leitura XML e oferece atualizar python e libexpat se o teste falhar. Se o carregamento de pyexpat continuar falhando, o chat, os projetos e a exportação do Pomar funcionam. A inspeção, a validação e a edição de XML ficam indisponíveis. Confira o arquivo exportado no Studio. Use `lume repair` para tentar reparar e testar em outro processo. Se o gerenciador sugerir uma atualização ampla, confira as mudanças do Termux antes de prosseguir.
 
 ## Novidades da 3.0.1
 

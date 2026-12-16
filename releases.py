@@ -3,7 +3,7 @@ import os,sys,json,base64,re,hashlib,tempfile,subprocess,shutil,ssl,zipfile,io
 from pathlib import Path
 import vault as v, gateway as g
 from vault import check,Notice
-VERSION='3.0.1'
+VERSION='3.0.2'
 def exe(name):
     for d in [Path(sys.prefix)/'bin',Path('/data/data/com.termux/files/usr/bin'),Path('/usr/bin'),Path('/usr/local/bin')]:
         if (d/name).is_file(): return str(d/name)
@@ -19,6 +19,7 @@ def atomic(dst,data):
         os.fsync(f.fileno())
     os.replace(f.name,dst)
 def repo(s):
+    check(isinstance(s,str) and s.lower() not in ('dono/repo','dono/lume','owner/repo'),'Substitua o exemplo pelo usuário e repositório reais do GitHub.')
     check(isinstance(s,str) and re.fullmatch('[A-Za-z0-9][-A-Za-z0-9]{0,38}/[A-Za-z0-9][A-Za-z0-9_.-]{0,90}',s),'Use usuário/repositório.')
     return s
 def semver(x):
@@ -28,7 +29,7 @@ def paths():
     return [v.PRIVATE/x for x in ('lume.pyz','previous.pyz','release-private.pem','release-public.pem','channel.json')]
 def channel():
     _,_,_,pub,c=paths()
-    check(c.is_file() and pub.is_file(),'Canal ausente. Use lume update init DONO/REPO no aparelho que assina as versões.')
+    check(c.is_file() and pub.is_file(),'Sem origem. Use lume update source com o nome real da conta e do repositório.')
     return repo(json.loads(c.read_bytes())['repo'])
 def init(origin,encoded=None):
     repo(origin)
@@ -112,8 +113,10 @@ def activate(raw,rollback=False):
 def check_runtime():
     import engines
     check(sys.version_info>=(3,10),'Atualize o Python.')
-    try:import ssl,sqlite3,pyexpat,zlib
-    except ImportError:raise Notice('Verifique python, libexpat e os certificados antes de atualizar.')
+    import studio
+    try:import ssl,sqlite3,zlib
+    except ImportError as e:raise Notice('Biblioteca obrigatória ausente: '+str(e.name))
+    if not studio.xml_ready():print(studio.XML_HINT)
     check(shutil.disk_usage(v.PRIVATE).free>48000000,'Libere espaço antes de atualizar.')
     missing=[x for x in ['openssl','zstd'] if not engines.binary(x)]
     if missing:print('Componentes opcionais ausentes:',', '.join(missing),'· lume repair')
@@ -122,6 +125,15 @@ def track(name):
     f=v.PRIVATE/'source.json'
     if f.is_file():check(json.loads(f.read_bytes())['repo']==name,'Já há outra origem configurada.')
     atomic(f,json.dumps({'repo':name}).encode())
+    signed=paths()[4]
+    if signed.is_file() and not signed.is_symlink() and signed.stat().st_size<1024:
+        try: old=json.loads(signed.read_bytes())
+        except ValueError:old=None
+        if old=={'repo':'DONO/REPO'}:
+            backup=v.PRIVATE/('channel.example-'+v.uid()+'.json')
+            signed.rename(backup)
+            print('Canal de exemplo arquivado. Chaves preservadas.')
+        else:print('O canal assinado existente mantém prioridade.')
     print('Origem de versões públicas registrada:',name)
 def pinned(args):
     check(args in ([],['check']) or len(args)==2 and args[0]=='sha256','Use lume update [check] ou lume update sha256 HASH.')
@@ -147,7 +159,7 @@ def update_status():
     try:
         if signed.exists(): print('Canal assinado ·',channel())
         elif src.is_file(): print('GitHub com SHA-256 ·',repo(json.loads(src.read_bytes())['repo']))
-        else: print('Sem origem. Configure com lume update source DONO/REPO')
+        else: print('Sem origem. Consulte lume ajuda e informe a conta e o repositório reais.')
     except (ValueError,Notice,KeyError,TypeError,OSError):
         print('Origem inválida. Confira a configuração local.')
     if backup.is_file():
@@ -205,7 +217,7 @@ def update(args):
     print('Lume atualizado para',version,'· execute lume novamente.')
 
 FILES="__main__.py agent.py gateway.py vault.py checks.py rate.py releases.py scene.py blender_driver.py roblox.py studio.py projects.py extension.py index.html ui.js extra.js ui.css VERSION LEIA-ME.md build.py engines.py geometry.py creative.py islands.py queuehub.py work.js tests3.py".split()
-STAMP='1bdc4e76fb5081011e4c4ad7892c6658be8606fd14cb133e688c1610b0423655'
+STAMP='5edaadde19b486b1b7c69b480eda7b019c77f749df44e03a0e1c265c3baaaf34'
 def audited(raw):
     check(package_info(raw)==VERSION,'Versão inesperada.')
     text={}

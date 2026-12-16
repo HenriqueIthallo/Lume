@@ -263,7 +263,10 @@ def validate(raw,simulate=False):
 def create(path,title,save,seed):
     check(path.endswith('.rbxlx'))
     raw,server=xml(title,save,seed)
-    report=validate(raw,True)
+    if studio.xml_ready():report=validate(raw,True)
+    else:
+        # Only the template just generated here can be exported without reading XML.
+        report=dict(scripts=2,avisos=[studio.XML_HINT],sem_xml=True,escopo='Exportado sem releitura. Confira o RBXLX no Studio.')
     pack=io.BytesIO()
     with zipfile.ZipFile(pack,'w',zipfile.ZIP_DEFLATED) as z:
         z.writestr('Pomar.rbxlx',raw)

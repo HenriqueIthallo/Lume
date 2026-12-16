@@ -47,6 +47,20 @@ def local():
         for ip in ('127.0.0.1','::1','10.0.0.1','172.16.0.1','192.168.1.2','100.64.0.1','169.254.169.254','::ffff:127.0.0.1','fe80::1','fc00::','224.0.0.1','2002:7f00:1::'):
             ok(not g.allowed(ip))
         ok(g.allowed('1.1.1.1') and g.allowed('2606:4700:4700::1111'))
+        for x in ('7f00:1','a00:1','ac10:1','c0a8:1','6440:1','a9fe:a9fe','e000:1','ffff:ffff','c000:201'):
+            ok(not g.allowed('64:ff9b::'+x))
+        ok(g.allowed('64:ff9b::101:101'))
+        a=(2,1,6,'',('1.1.1.1',443))
+        b=(10,1,6,'',('64:ff9b::101:101',443,0,0))
+        with patch.object(g.socket,'getaddrinfo',return_value=[b,a]),patch.object(g.socket,'socket') as sock:
+            g.connect('example.org',5)
+            ok(sock.return_value.connect.call_args.args[0]==b[4])
+        with patch.object(g.socket,'getaddrinfo',return_value=[a,(10,1,6,'',('64:ff9b::7f00:1',443,0,0))]),patch.object(g.socket,'socket') as sock:
+            reject(g.connect,'example.org',5)
+            ok(not sock.called)
+        import releases
+        reject(releases.repo,'DONO/REPO')
+        reject(releases.repo,'DONO/Lume')
         with patch.object(g.socket,'getaddrinfo',return_value=[(2,1,6,'',('10.0.0.1',443))]):
             reject(g.connect,'test.invalid',1)
         for base in g.PRESETS.values(): ok(g.urlparts(base,True).scheme=='https')

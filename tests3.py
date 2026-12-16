@@ -93,7 +93,14 @@ def local(ok,reject):
     ok(rate.cap(dict(p,rpm=3))==3)
     game=islands.create('jogo.rbxlx','Ilhas',False,5)
     raw=v.read(game['mapa'])
-    ok(game['pacote']=='jogo.zip' and len(studio.scripts(raw))==2 and len(islands.outline(raw))>=7)
+    ok(game['pacote']=='jogo.zip')
+    if studio.xml_ready():ok(len(studio.scripts(raw))==2 and len(islands.outline(raw))>=7)
+    else:ok(game['relatorio'].get('sem_xml'))
+    with patch.object(studio,'xml_ready',return_value=False):
+        exported=islands.create('local.rbxlx','Ilhas',False,5)
+        ok(exported['relatorio']['sem_xml'] and v.read('local.rbxlx')==raw)
+        reject(studio.scripts,raw)
+        reject(islands.validate,raw)
     with zipfile.ZipFile(io.BytesIO(v.read(game['pacote']))) as z:
         ok(z.read('Pomar.rbxlx')==raw and b'local save=false' in z.read('src/Pomar.server.luau'))
         ok('tree' in json.loads(z.read('default.project.json')))
