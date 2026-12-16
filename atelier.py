@@ -59,10 +59,10 @@ def api(x):
     elif x.get('known')!=rev:
         out.update(scene=obj,parts=scene.meshes(obj))
     return out
-def job(chat,text):
+def job(chat,text,images=None):
     import agent
     enabled()
-    j=agent.Job(chat,text,'auto',False)
+    j=agent.Job(chat,text,'auto',False,images)
     j.role=j.t['role']='Blender'
     j.tools=specs()
     j.names={t['function']['name'] for t in j.tools}
@@ -463,8 +463,8 @@ def replay(key):
 
 def visual_review(j,prompt,rev):
     import base64
-    if not j.p.get('visionLive') or not scene.executable():
-        j.event('Revisão geométrica','Blender indisponível para capturas.')
+    if not j.p.get('visionLive'):
+        j.event('Revisão geométrica','Envio de vistas desativado no perfil.')
         return prompt
     j.gate()
     enabled()
@@ -473,16 +473,28 @@ def visual_review(j,prompt,rev):
         current_rev,obj=load()
         check(current_rev==rev)
         j.current='Blender Live · renderizando três vistas'
-        with tempfile.TemporaryDirectory(dir=v.PRIVATE) as tmp:
-            d=Path(tmp)
-            (d/'malhas.json').write_text(js(scene.meshes(obj)))
-            (d/'gerar.py').write_bytes(scene.driver())
-            pictures=engines.render(d,'views')
-        check(len(pictures)==3 and all(raw.startswith(b'\x89PNG\r\n\x1a\n') for raw in pictures))
+        parts=scene.meshes(obj)
+        pictures=None
+        source='Blender'
+        if scene.executable():
+            try:
+                with tempfile.TemporaryDirectory(dir=v.PRIVATE) as tmp:
+                    d=Path(tmp)
+                    (d/'malhas.json').write_text(js(parts))
+                    (d/'gerar.py').write_bytes(scene.driver())
+                    pictures=engines.render(d,'views')
+                    check(len(pictures)==3 and all(raw.startswith(b'\x89PNG\r\n\x1a\n') for raw in pictures))
+            except Exception:pictures=None
+        if not pictures:
+            source='Render local'
+            pictures=scene.geo.views(parts,j.gate)
         check(load(rev)[0]==rev)
     except Exception:
         j.event('Revisão geométrica','Captura indisponível ou cena alterada. Sem envio de imagens.','warn')
         return prompt
     j.gate()
-    j.event('Blender Live · 3 vistas','Frente oblíqua, verso e topo para revisão pelo modelo selecionado.')
+    for name,raw in zip(('Oblíqua','Verso','Topo'),pictures):
+        try:hub.attach_bytes(j,'Vista-'+name+'-'+rev[:8]+'.png',name+' · '+source,raw)
+        except (Notice,OSError):break
+    j.event(source+' · 3 vistas','Oblíqua, verso e topo preparados para a próxima consulta. A análise exige visão no provedor.')
     return [dict(type='text',text=prompt+' Analise estas vistas da cena, verifique silhueta, articulações e defeitos. Corrija com ferramentas respeitando o pedido original.')]+[dict(type='image_url',image_url=dict(url='data:image/png;base64,'+base64.b64encode(raw).decode())) for raw in pictures]

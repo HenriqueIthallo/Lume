@@ -6,9 +6,11 @@ def releaseName = file('../../VERSION').text.trim()
 def numbers = releaseName.tokenize('.').collect { it.toInteger() }
 android {
     namespace 'app.lume.mobile'
+    buildFeatures { buildConfig true }
     compileSdk 35
     defaultConfig {
         applicationId 'app.lume.mobile'
+        buildConfigField 'String','UPDATES','"'+(System.getenv('GITHUB_REPOSITORY') ?: '')+'"'
         minSdk 26
         targetSdk 35
         versionCode numbers[0]*1000000+numbers[1]*1000+numbers[2]

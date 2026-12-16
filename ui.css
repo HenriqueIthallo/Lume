@@ -169,8 +169,8 @@ code{background:var(--soft);padding:2px 4px;border-radius:4px}
 .axes{display:grid;grid-template-columns:repeat(auto-fit,minmax(70px,1fr));gap:8px}
 .axes input,.axes select{min-width:0;width:100%}
 .axes input[type=color]{height:45px;padding:3px}
-.inStudio #empty,.inStudio #plus,.inStudio .mode,.inStudio #web{display:none}
-.inStudio #composer .bar:before{content:'Blender · edição automática';color:var(--muted);font-size:12px}
+.inStudio #empty,.inStudio .mode,.inStudio #web{display:none}
+.inStudio #composer .bar:before{content:'Referências · até 3';color:var(--muted);font-size:12px}
 #scroll{overflow-anchor:none}
 @media(max-height:530px){.inStudio #atelier:not(.wide) #atelierCanvas{height:90px}.inStudio header,.inStudio #foot{display:none}.inStudio #dock{display:flex}}
 

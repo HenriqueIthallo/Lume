@@ -1,4 +1,15 @@
-# Lume 4.1.0 · Escultura local
+# Lume 4.2.0 · Referências e atualizações
+
+No estúdio, use + para importar e anexar até três referências PNG, JPEG ou WebP de até 2 MiB cada. Envie junto com o pedido de modelagem. As imagens acompanham os passes dessa tarefa. Para outro pedido, anexe de novo.
+
+Configure **Ultra profundo** e autorize o envio das três vistas em Provedor e modelo se o modelo aceitar imagens. O estúdio agora gera PNGs da própria cena mesmo sem o Blender instalado. Veja os ângulos nos anexos da conversa. A prévia local usa cores e sombras simples, sem texturas. Uma captura não garante que a API tenha interpretado a imagem.
+
+Quando uma rota marcada como gratuita encerra o fluxo sem enviar texto ou ferramentas, o app tenta uma vez sem streaming, respeitando a fila e o orçamento. A interface distingue filtragem, ausência de resposta e limite informado pelo provedor.
+
+No APK, use Menu → Verificar atualizações. O app consulta a versão pública no GitHub ao abrir, no máximo uma vez ao dia após consulta bem-sucedida. Escolha Baixar para abrir o navegador e confirme a instalação no Android. Aguarde as tarefas terminarem.
+
+Na CLI 4.2.0 com origem cadastrada, use `lume update` para verificar a assinatura Ed25519 e instalar uma versão nova. A chave pública fica no núcleo. A assinatura fica em cli-signature.b64 e cobre versão e SHA-256 do ZIP. O autoteste precisa passar antes da troca. Use `lume update check` para apenas consultar ou `lume update rollback` para restaurar a cópia local. A versão antiga ainda precisa do hash uma última vez. Canais personalizados com chave própria mantêm prioridade.
+
 
 Em Blender Live, peça ao agente para esculpir como massinha. Exemplo de pedido
 
@@ -26,7 +37,7 @@ Para usar a aplicação gráfica, selecione o projeto antes de iniciar `DISPLAY=
 
 Para editar nos dois sentidos, marque **Enviar malhas editadas ao Lume** antes de começar. Volte ao modo Objeto após modificar a malha. O Lume pode receber vértices, faces, transformações, cor básica, metal, rugosidade e emissão do primeiro material, novas malhas e exclusões. A geometria volta em coordenadas globais. Use nomes curtos e únicos e deixe ao menos uma peça. Não há sincronização completa de modificadores, rigs, animação, UV, nós ou texturas. Separe a coleção antes de edições que deseja manter só no Blender. Em conflito, separe para preservar sua versão ou recarregue a cena do Lume.
 
-No perfil, **Ultra · enviar 3 vistas da cena ao modelo com visão** vem desligado. Ative somente se o provedor aceitar imagens. Quando houver outro passe após as etapas 1, 3 e 5, o Blender local pode renderizar três ângulos e enviá-los com o próximo pedido. Pode consumir tempo, dados e tokens. Se a captura falhar, a revisão continua por geometria. Se a API recusar as imagens, desligue a opção e retome.
+No perfil, **Ultra · enviar 3 vistas da cena ao modelo com visão** vem desligado. Ative somente se o provedor aceitar imagens. Quando houver outro passe após as etapas 1, 3 e 5, o Lume pode renderizar três ângulos com Blender ou com o renderizador local e enviá-los com o próximo pedido. Pode consumir tempo, dados e tokens. Se a captura falhar, a revisão continua por geometria. Se a API recusar as imagens, desligue a opção e retome.
 
 ## Ultra profundo
 
@@ -112,7 +123,7 @@ A versão 3.0.2 suporta o prefixo padrão de NAT64 para destinos públicos. Use 
 
 O menu mostra a versão exata e pesquisa o conteúdo de mensagens recentes do projeto. O painel mantém os rascunhos ao trocar de conversa na mesma aba. O comando `lume update status` mostra o canal de atualização e a cópia disponível para reversão.
 
-Quem já tem a versão 3.0.0 com a origem configurada pode fechar o painel com Ctrl+C e usar `lume update`. Informe o SHA-256 do ZIP fornecido pelo mantenedor. Para configurar a origem pública pela primeira vez, use `lume update source DONO/Lume` com o nome da conta no lugar de DONO.
+Quem usa da versão 3.0.0 até a 4.1.0 com a origem configurada pode fechar o painel com Ctrl+C e usar `lume update`. Informe o SHA-256 do ZIP fornecido pelo mantenedor. Para configurar a origem pública pela primeira vez, use `lume update source DONO/Lume` com o nome da conta no lugar de DONO.
 
 ## Instalação pelo celular
 

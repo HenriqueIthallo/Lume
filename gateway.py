@@ -238,9 +238,30 @@ def frames(r,stop):
 
 class StreamLost(ConnectionError):pass
 
+class EmptyReply(Exception):
+    def __init__(self,usage,reason):
+        self.usage=usage
+        self.reason=reason
+
 def complete(p,messages,tools,job):
     for attempt in range(2):
         try:return receive(p,messages,tools,job)
+        except EmptyReply as e:
+            job.check()
+            job.t['tokens']+=e.usage
+            job.budget_used+=e.usage or job.est
+            job.t['budget_used']=job.budget_used
+            why='O provedor enviou apenas raciocínio.' if e.reason else 'O provedor terminou sem texto nem ferramentas.'
+            if attempt or not p['stream'] or job.partial.strip() or (p.get('budget') and job.budget_used>=p['budget']) or not p['model'].endswith((':free','-free')):
+                raise Notice(why+' Nenhum corte por limite foi informado. Verifique a compatibilidade do modelo com imagens e ferramentas.') from None
+            job.event('Resposta vazia',why+' Uma tentativa sem streaming, sem repetir edições.','warn')
+            p=dict(p,stream=False)
+            job.est=0
+            job.first=None
+            job.thinking=job.arguments=job.phase=''
+            job.metrics={}
+            job.t.pop('ttft',None)
+            job.gate()
         except ssl.SSLCertVerificationError:
             raise Notice('Certificado TLS do provedor inválido. Confira a data e a hora.')
         except (OSError,http.client.HTTPException) as e:
@@ -291,6 +312,8 @@ def receive(p,messages,tools,job):
             finish=c.get('finish_reason') or finish
             d=c.get('delta') or c.get('message') or {}
             if d.get('content'):
+                if isinstance(d['content'],list):
+                    d=dict(d,content=''.join(t['text'] for t in d['content'] if isinstance(t,dict) and t.get('type') in ('text','output_text') and isinstance(t.get('text'),str)))
                 text+=d['content']
                 check(len(text)<2400000,'Limite local da resposta atingido.')
                 job.delta(d['content'],False)
@@ -310,8 +333,11 @@ def receive(p,messages,tools,job):
                     job.arguments=item['function']['arguments'][-2400:]
                     if item['function']['name']=='modelar':job.draft3=item['function']['arguments']
         if finish is None and p['stream'] and 'text/event-stream' in r.getheader('Content-Type','').lower():raise StreamLost()
-        check(finish not in ('length','content_filter') or not calls,'Chamada incompleta. Aumente o limite de saída.')
-        check(text or calls,'Modelo sem resposta. Aumente o limite de saída ou tente outro modelo.')
+        check(finish!='content_filter','O provedor interrompeu a resposta por filtragem.')
+        check(finish!='length' or (text.strip() and not calls),'O provedor informou corte por limite (length). Confira o contexto e o teto real de saída da API.')
+        if not text.strip() and not calls:
+            check(finish not in ('tool_calls','function_call'),'O provedor anunciou uma ferramenta sem enviar os argumentos.')
+            raise EmptyReply(usage,bool(reason))
         if finish=='length': text+='\n\n[Resposta cortada pelo limite de saída.]'
         m=dict(role='assistant',content=text or None)
         if calls:

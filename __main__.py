@@ -65,8 +65,7 @@ def api(op,x):
     if op=='start':
         if x.get('studio') is True:
             check(not chat or not hub.current(chat),'Conversa ocupada.')
-            check(not x.get('images'),'Use o chat comum para imagens.')
-            return hub.launch(atelier.job(chat,x['prompt']))
+            return hub.launch(atelier.job(chat,x['prompt'],x.get('images')))
         check(not chat or not hub.current(chat),'A conversa já tem uma tarefa.')
         return hub.launch(agent.Job(chat,x['prompt'],x['mode'],x.get('web') is True,x.get('images')))
     if op in ('restore','preferences','configure','importzip','cloud'):

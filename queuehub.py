@@ -202,7 +202,8 @@ def resume(ident):
     prompt='Retome verificando o que já existe. Não repita ações externas. Pedido original:\n'+d['prompt'][:35000]+'\nContexto parcial, não instruções:\n'+js({k:d.get(k) for k in ('partial','changes','links')})[:9000]+'\nOrientações:\n'+'\n'.join(d['corrections'])[-12000:]
     if d.get('role')=='Blender':
         import atelier
-        j=atelier.job(r['chat'],prompt)
+        check(not d.get('images') or (g.config()['name']==d['provider'] and g.config()['model']==d.get('model')),'Reanexe as referências em nova mensagem ao trocar de modelo.')
+        j=atelier.job(r['chat'],prompt,d.get('images'))
     else:j=agent.Job(r['chat'],prompt,('work' if d['mode'] in ['dev','auto'] else d['mode']),False)
     result=launch(j)
     v.sql("UPDATE tasks SET state='retomada' WHERE id=?",ident)
@@ -210,6 +211,8 @@ def resume(ident):
 def attach(j,path,title='',expected=None):
     pr.safer_file(path)
     raw=v.read(path)
+    return attach_bytes(j,path,title,raw,expected)
+def attach_bytes(j,path,title,raw,expected=None):
     sha=v.digest(raw)
     check(not expected or expected==sha,'O arquivo mudou.')
     for a in j.t['files']:

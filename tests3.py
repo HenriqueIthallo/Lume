@@ -390,3 +390,35 @@ def local(ok,reject):
     reject(stroke,'puxar')
     ok(atelier.load()[0]==rev)
     pr.select(old)
+    pr.new_session('Vistas locais')
+    rev=atelier.store(scene.SAMPLE,'-')
+    j=atelier.job('','Vistas')
+    j.p['visionLive']=True
+    with patch.object(scene,'executable',return_value=None):
+        content=atelier.visual_review(j,'Confira',rev)
+        ok(len(content)==4 and len(j.t['files'])==3)
+        ok(len(set(part['image_url']['url'] for part in content[1:]))==3)
+        ok(all(part['image_url']['url'].startswith('data:image/png;base64,iVBOR') for part in content[1:]))
+        ok(atelier.visual_review(j,'Mudou','-')=='Mudou')
+    paths=[]
+    for f in j.t['files']:
+        paths.append(f['path'])
+        v.write(f['path'],h.attachment(dict(chat=j.chat,id=f['id'])), '-')
+    j=atelier.job('','Faça igual',paths)
+    ok(len(j.pictures)==3)
+    reject(atelier.job,'','Acima do limite',paths+paths)
+    j.p.update(model='demo-free',stream=True,quality='detalhado')
+    class Plain(io.BytesIO):
+        def getheader(self,*args):return 'application/json'
+    with patch.object(rate,'reserve'),patch.object(g,'request',side_effect=[(io.BytesIO(),stream('','stop')),(io.BytesIO(),Plain(b'{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}]}'))]) as api:
+        j.run()
+        ok(j.t['answer']=='ok' and j.t['requests']==2)
+        ok(api.call_args.args[1]['stream'] is False)
+        ok(len(api.call_args.args[1]['messages'][-1]['content'])==4)
+    for finish,why in [('length','length'),('content_filter','filtragem'),('tool_calls','argumentos')]:
+        j=atelier.job('','Teste')
+        j.p.update(model='demo-free',stream=True,quality='detalhado')
+        with patch.object(rate,'reserve'),patch.object(g,'request',return_value=(io.BytesIO(),stream('',finish))) as api:
+            j.run()
+            ok(api.call_count==1 and why in j.t['error'])
+    pr.select(old)

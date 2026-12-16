@@ -289,3 +289,60 @@ def sculpt(m,strokes,level,gate):
     result.update(type='mesh',points=points,faces=faces,smooth=True)
     mesh(result)
     return result,len(moved)
+
+def views(parts,gate,n=360):
+    """Three orthographic PNGs with depth testing, independent of the UI and Blender."""
+    import zlib
+    def chunk(k,b):
+        return struct.pack('>I',len(b))+k+b+struct.pack('>I',zlib.crc32(k+b))
+    def render(yaw,pitch):
+        gate()
+        co,si,ct,st=cos(yaw),sin(yaw),cos(pitch),sin(pitch)
+        def view(x,y,z):
+            d=si*x-co*y
+            return (co*x+si*y,st*d-ct*z,ct*d+st*z)
+        projected=[[view(*p) for p in m['points']] for m in parts]
+        xs,ys=([p[k] for pts in projected for p in pts] for k in range(2))
+        cx,cy=(min(xs)+max(xs))/2,(min(ys)+max(ys))/2
+        scale=.90*n/max(max(xs)-min(xs),max(ys)-min(ys),.00001)
+        buf=bytearray(bytes((39,44,54))*n*n)
+        zbuf=[-math.inf]*(n*n)
+        work=triangles=hits=0
+        for m,pts in zip(parts,projected):
+            pts=[((x-cx)*scale+n/2,(y-cy)*scale+n/2,z*scale) for x,y,z in pts]
+            color=bytes.fromhex(m['color'][1:])
+            for f in m['faces']:
+                x,y,z=pts[f[0]]
+                for j in range(2,len(f)):
+                    triangles+=1
+                    if triangles%512==0:gate()
+                    a,b,c=pts[f[j-1]];d,e,h=pts[f[j]]
+                    u,vv,w=a-x,b-y,c-z
+                    i,k,l=d-x,e-y,h-z
+                    det=u*k-vv*i
+                    if abs(det)<1e-8:continue
+                    x0,x1=math.ceil(min(x,a,d)),math.floor(max(x,a,d))
+                    y0,y1=math.ceil(min(y,b,e)),math.floor(max(y,b,e))
+                    if x1<x0 or y1<y0:continue
+                    work+=(x1-x0+1)*(y1-y0+1)
+                    check(work<15000000,'Muitas superfícies sobrepostas para captura local.')
+                    nx,ny,nz=unit((vv*l-w*k,w*i-u*l,det))
+                    light=.48+.68*max(0,(-.42*nx-.65*ny+.63*nz)*(1 if det>0 else -1))
+                    rgb=bytes(min(255,int(t*light+5)) for t in color)
+                    du,dv=k/det,-vv/det
+                    for yy in range(y0,y1+1):
+                        aa=((x0-x)*k-(yy-y)*i)/det
+                        bb=((yy-y)*u-(x0-x)*vv)/det
+                        pos=yy*n+x0
+                        for xx in range(x0,x1+1):
+                            if aa>=-1e-7 and bb>=-1e-7 and aa+bb<=1.0000001:
+                                depth=z+aa*w+bb*l
+                                if depth>zbuf[pos]:
+                                    zbuf[pos]=depth
+                                    buf[pos*3:pos*3+3]=rgb
+                                    hits+=1
+                            pos+=1;aa+=du;bb+=dv
+        check(hits>0,'Vista sem superfície visível.')
+        scan=b''.join(b'\0'+buf[t:t+n*3] for t in range(0,len(buf),n*3))
+        return b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',n,n,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(scan,3))+chunk(b'IEND',b'')
+    return [render(*angles) for angles in ((.55,.28),(-2.35,.18),(.15,1.36))]

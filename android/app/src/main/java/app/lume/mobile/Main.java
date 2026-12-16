@@ -77,8 +77,66 @@ public final class Main extends Activity {
         });
         web.addJavascriptInterface(new Bridge(),"LumeAndroid");
         web.loadUrl(address);
+        ui.postDelayed(()->checkRelease(false),4500);
+    }
+    private boolean checking;
+    private void checkRelease(boolean manual){
+        String project=BuildConfig.UPDATES;
+        if(checking || isDestroyed() || isFinishing())return;
+        if(!project.matches("[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+")){
+            if(manual)message("Este APK não tem canal configurado.");
+            return;
+        }
+        android.content.SharedPreferences prefs=getSharedPreferences("updates",MODE_PRIVATE);
+        if(!manual && System.currentTimeMillis()-prefs.getLong("last",0)<86400000L)return;
+        checking=true;
+        if(manual)message("Consultando versões no GitHub…");
+        new Thread(()->{
+            java.net.HttpURLConnection c=null;
+            try{
+                String api="https://api.github.com/repos/"+project+"/releases/latest";
+                c=(java.net.HttpURLConnection)new java.net.URL(api).openConnection();
+                c.setConnectTimeout(9000);c.setReadTimeout(9000);c.setInstanceFollowRedirects(false);
+                c.setRequestProperty("User-Agent","Lume-Android");
+                if(c.getResponseCode()!=200)throw new IOException();
+                StringBuilder data=new StringBuilder();
+                try(Reader in=new InputStreamReader(c.getInputStream(),"UTF-8")){
+                    char[] buf=new char[4096]; int n;
+                    while((n=in.read(buf))!=-1){
+                        if(data.length()+n>500000)throw new IOException();
+                        data.append(buf,0,n);
+                    }
+                }
+                org.json.JSONObject release=new org.json.JSONObject(data.toString());
+                String tag=release.getString("tag_name");
+                if(!tag.matches("v[0-9]{1,3}[.][0-9]{1,3}[.][0-9]{1,3}"))throw new IOException();
+                String[] digits=tag.substring(1).split("[.]");
+                int code=Integer.parseInt(digits[0])*1000000+Integer.parseInt(digits[1])*1000+Integer.parseInt(digits[2]);
+                String link="https://github.com/"+project+"/releases/download/"+tag+"/Lume.apk";
+                org.json.JSONArray assets=release.getJSONArray("assets");
+                boolean found=false;
+                for(int i=0;i<assets.length();i++)
+                    if(link.equals(assets.getJSONObject(i).getString("browser_download_url")))found=true;
+                if(!found)throw new IOException();
+                prefs.edit().putLong("last",System.currentTimeMillis()).apply();
+                ui.post(()->{
+                    if(isFinishing()||isDestroyed())return;
+                    if(code<=BuildConfig.VERSION_CODE){if(manual)message("Você já tem a versão mais recente.");return;}
+                    new AlertDialog.Builder(this).setTitle("Lume "+tag+" disponível")
+                      .setMessage("Baixar o APK pelo navegador? Aguarde as tarefas terminarem antes de instalar.")
+                      .setNegativeButton("Depois",null).setPositiveButton("Baixar",(dialog,which)->{
+                        try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(link)));}
+                        catch(ActivityNotFoundException e){message("Abra o GitHub em um navegador.");}
+                      }).show();
+                });
+            } catch(Exception ex){if(manual)message("Falha ao consultar versões. Tente novamente mais tarde.");}
+            finally{if(c!=null)c.disconnect();ui.post(()->checking=false);}
+        },"lume-update").start();
     }
     public final class Bridge {
+        @JavascriptInterface public void checkVersion(String key){
+            if(token!=null && token.equals(key))ui.post(()->checkRelease(true));
+        }
         @JavascriptInterface public void save(String key,String name,String encoded){
             if(!Objects.equals(key,token)||encoded==null||encoded.length()>48000000)return;
             ui.post(()->{

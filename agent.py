@@ -363,6 +363,7 @@ class Job:
             import atelier
             ultra=atelier.Ultra(self)
             msgs[0]['content']+='\nModo Ultra profundo. O aplicativo coordena seis passes. Preserve todas as restrições do usuário. Não conclua afirmando perfeição. Só faça a etapa atual.'
+            if self.pictures:self.event('Referências · '+str(len(self.pictures)),'Imagens do pedido mantidas entre os passes.')
             base=list(msgs)
             msgs.append(dict(role='user',content=ultra.start()))
         def next_pass(goal,description):
@@ -393,7 +394,9 @@ class Job:
             self.partial=''
             with self.inbox_lock:
                 for msg,pics in self.inbox:
-                    msgs.append(dict(role='user',content=[dict(type='text',text=msg)]+pics if pics else msg))
+                    correction=dict(role='user',content=[dict(type='text',text=msg)]+pics if pics else msg)
+                    msgs.append(correction)
+                    if ultra and pics:base.append(correction)
                 self.inbox.clear()
             if self.role=='Blender' and 'Estudio.json' in self.seen:
                 if v.digest(v.read('Estudio.json',True))!=self.seen['Estudio.json']:

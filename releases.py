@@ -3,7 +3,7 @@ import os,sys,json,base64,re,hashlib,tempfile,subprocess,shutil,ssl,zipfile,io
 from pathlib import Path
 import vault as v, gateway as g
 from vault import check,Notice
-VERSION='4.1.0'
+VERSION='4.2.0'
 def exe(name):
     for d in [Path(sys.prefix)/'bin',Path('/data/data/com.termux/files/usr/bin'),Path('/usr/bin'),Path('/usr/local/bin')]:
         if (d/name).is_file(): return str(d/name)
@@ -135,6 +135,16 @@ def track(name):
             print('Canal de exemplo arquivado. Chaves preservadas.')
         else:print('O canal assinado existente mantém prioridade.')
     print('Origem de versões públicas registrada:',name)
+UPDATE_PUB='-----BEGIN PUBLIC KEY-----\n' + 'MCowBQYDK2VwAyEATvSgpp3ugEJjcwQe' + 'k59dEdUEEA190BD3PKC8ORepG5s=' + '\n-----END PUBLIC KEY-----\n'
+def verify_update(raw,ver,signature):
+    check(len(signature)==64,'Assinatura de atualização inválida.')
+    with tempfile.TemporaryDirectory(dir=v.PRIVATE) as tmp:
+        d=Path(tmp)
+        (d/'pub').write_text(UPDATE_PUB)
+        (d/'sig').write_bytes(signature)
+        (d/'manifest').write_text('Lume CLI '+ver+' '+v.digest(raw)+'\n',encoding='ascii')
+        run([exe('openssl'),'pkeyutl','-verify','-rawin','-pubin','-inkey',d/'pub','-in',d/'manifest','-sigfile',d/'sig'])
+    check(package_info(raw)==ver,'Pacote de outra versão.')
 def pinned(args):
     check(args in ([],['check']) or len(args)==2 and args[0]=='sha256','Use lume update [check] ou lume update sha256 HASH.')
     origin=repo(json.loads((v.PRIVATE/'source.json').read_bytes())['repo'])
@@ -145,11 +155,13 @@ def pinned(args):
         return
     print('Atualização disponível:',ver,'·',origin)
     if args==['check']:return
-    expected=args[1] if args else input('SHA-256 informado pelo mantenedor em canal de confiança (Enter cancela): ').strip()
-    if not expected:return
-    check(re.fullmatch('[a-fA-F0-9]{64}',expected),'Hash inválido.')
     raw=fetch(root+'Lume-3.zip',12*1024*1024)
-    check(v.digest(raw)==expected.lower() and package_info(raw)==ver,'Hash ou versão divergente. Aplicativo atual preservado.')
+    if args:
+        check(re.fullmatch('[a-fA-F0-9]{64}',args[1]) and v.digest(raw)==args[1].lower() and package_info(raw)==ver,'Hash ou versão divergente. Aplicativo atual preservado.')
+    else:
+        signature=base64.b64decode(fetch(root+'cli-signature.b64',256).strip(),validate=True)
+        verify_update(raw,ver,signature)
+        print('Assinatura do Lume verificada.')
     activate(raw)
     print('Atualizado para',ver)
 def update_status():
@@ -158,7 +170,7 @@ def update_status():
     print('Lume',VERSION)
     try:
         if signed.exists(): print('Canal assinado ·',channel())
-        elif src.is_file(): print('GitHub com SHA-256 ·',repo(json.loads(src.read_bytes())['repo']))
+        elif src.is_file(): print('GitHub com assinatura digital ·',repo(json.loads(src.read_bytes())['repo']))
         else: print('Sem origem. Consulte lume ajuda e informe a conta e o repositório reais.')
     except (ValueError,Notice,KeyError,TypeError,OSError):
         print('Origem inválida. Confira a configuração local.')
@@ -217,7 +229,7 @@ def update(args):
     print('Lume atualizado para',version,'· execute lume novamente.')
 
 FILES="__main__.py agent.py brasa.py gateway.py vault.py checks.py rate.py releases.py scene.py blender_driver.py roblox.py studio.py projects.py extension.py index.html ui.js extra.js ui.css VERSION LEIA-ME.md build.py engines.py geometry.py creative.py islands.py queuehub.py work.js tests3.py atelier.py live.py commands.py".split()
-STAMP='891da8515af299576dcbca10e3a68e176a4cdae52d686840b8da98225e21259c'
+STAMP='5b5ea8e0e41e86658b33072b9b883b8425b901bcf9381146c06ea044dfefa441'
 def audited(raw):
     check(package_info(raw)==VERSION,'Versão inesperada.')
     text={}

@@ -112,7 +112,7 @@ function settings(name=S.active){
  <label class="field">Detalhe da modelagem<select id="quality">${opt2({rascunho:'Rascunho',detalhado:'Detalhado',refinado:'Refinado · mais etapas',ultra:'Ultra profundo · 6 passes'},p.quality||'detalhado')}</select></label>
  <div id="ultraHint" class="hint">Ultra profundo no Blender · até 6 passes e 72 etapas. Pode levar vários minutos e gastar mais tokens. Confira Chamadas por vez em Ajustes avançados. <button type="button" class="secondary" id="setUltraLimit">Usar 36 etapas</button></div>
  ${tick('visionLive','Ultra · enviar 3 vistas da cena ao modelo com visão',p.visionLive===true)}
- <p class="small">Opcional. Usa o Blender instalado e envia só renders da cena em até três revisões. Consome tokens. Desative para modelos sem visão.</p>
+ <p class="small">Opcional. Envia três imagens da cena em até três revisões. Usa o renderizador local quando o Blender está indisponível. Consome tokens. Desative para modelos sem visão.</p>
  ${tick('autoBlend','Gerar .blend ao concluir no estúdio se instalado',p.autoBlend!==false)}
  <div id="bill"  class="hint"></div><div class="row">${btn('load','Consultar modelos','secondary','list')}${btn('save','Salvar e usar','primary')}</div><div id="found"></div>
  ${name===S.active&&p.ready?btn('probe','Medir latência do perfil salvo'):''}
@@ -210,10 +210,11 @@ function security(){
 }
 $('security').onclick=security;
 function menu(){
- openPanel('Lume '+S.version,`<input id="search" type="search" aria-label="Buscar no projeto" maxlength="100" placeholder="Buscar título ou mensagem…" autocomplete="off"><div id="matches"></div>${tick2('followChat','Rolagem automática',follow)}${S.mobile?nav('offApp','moon','Encerrar serviço do Lume'):''}${nav('routine','spark','Brasa · rotinas e avisos')}${nav('boardMenu','pulse','Tarefas e sessões')}${nav('teamMenu','spark','Equipe e notificações')}${nav('skillsMenu','list','Biblioteca de habilidades')}${nav('projects','folder','Projetos e permissões')}${nav('games','roblox','Roblox e repositórios')}${nav('art','box','Blender e GLB')}${nav('snaps','retry','Checkpoints')}${nav('newchat','compose','Nova conversa')}${nav('explore','folder','Arquivos do projeto')}${nav('providers','key','Provedores e modelos')}${nav('log','pulse','Atividade e uso')}${nav('dark','moon','Alternar tema')}${nav('limits','shield','Como funciona a sandbox')}<hr>
+ openPanel('Lume '+S.version,`<input id="search" type="search" aria-label="Buscar no projeto" maxlength="100" placeholder="Buscar título ou mensagem…" autocomplete="off"><div id="matches"></div>${tick2('followChat','Rolagem automática',follow)}${S.mobile?nav('updateApp','retry','Verificar atualizações')+nav('offApp','moon','Encerrar serviço do Lume'):''}${nav('routine','spark','Brasa · rotinas e avisos')}${nav('boardMenu','pulse','Tarefas e sessões')}${nav('teamMenu','spark','Equipe e notificações')}${nav('skillsMenu','list','Biblioteca de habilidades')}${nav('projects','folder','Projetos e permissões')}${nav('games','roblox','Roblox e repositórios')}${nav('art','box','Blender e GLB')}${nav('snaps','retry','Checkpoints')}${nav('newchat','compose','Nova conversa')}${nav('explore','folder','Arquivos do projeto')}${nav('providers','key','Provedores e modelos')}${nav('log','pulse','Atividade e uso')}${nav('dark','moon','Alternar tema')}${nav('limits','shield','Como funciona a sandbox')}<hr>
  <h3>Conversas</h3><div id="history"></div>`,'menu');
  $('followChat').onchange=async e=>{const val=e.target.checked;await call('follow',{value:val});follow=val;bottom()};
  $('routine').onclick=brasaPanel;
+ if(S.mobile)$('updateApp').onclick=()=>window.LumeAndroid.checkVersion(secret);
  if(S.mobile)$('offApp').onclick=()=>{if(confirm('Encerrar o Lume e interromper tarefas em andamento?'))window.LumeAndroid.closeSession(secret)};
  $('boardMenu').onclick=board;$('teamMenu').onclick=teamPanel;$('skillsMenu').onclick=skillsPanel;
  $('projects').onclick=projectsPanel;$('games').onclick=robloxPanel;$('art').onclick=scenePanel;$('snaps').onclick=snapPanel;$('newchat').onclick=newChat;$('explore').onclick=files;$('providers').onclick=()=>settings();$('log').onclick=activity;$('limits').onclick=security;
