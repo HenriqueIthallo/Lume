@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="pt-BR"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="theme-color" content="#f7f8fc"><title>Lume · Espaço de trabalho</title>
-<link rel="icon" href="data:,"><link rel="stylesheet" href="/ui.css"><script defer src="/ui.js"></script><script defer src="/extra.js"></script></head>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="/ui.css"><script defer src="/ui.js"></script><script defer src="/extra.js"></script><script defer src="/work.js"></script></head>
 <body><main>
 <header><button id="menu" aria-label="Abrir menu" data-i="menu"></button><strong>Lume</strong><button class="bubble" id="model"><span id="modelname">SandBase</span><i data-i="down"></i></button><span class="fill"></span><button id="activity" aria-label="Atividade" data-i="pulse"></button><button id="new" aria-label="Nova conversa" data-i="compose"></button></header>
 <nav id="dock">
@@ -9,7 +9,7 @@
 <button id="rbx"><i data-i="roblox"></i>Roblox</button>
 <button id="design"><i data-i="box"></i>3D</button>
 <button id="savepoint" aria-label="Checkpoints"><i data-i="retry"></i></button>
-</nav><section id="scroll">
+</nav><div id="queuebar"><button id="board"><i data-i="pulse"></i>Tarefas <span id="counter">0</span></button><div id="tabs"></div><button id="team" aria-label="Equipe"><i data-i="spark"></i>Equipe</button></div><section id="scroll">
 <div id="empty">
 <div class="hero">
 <svg viewBox="0 0 236 122" width="236" height="122" aria-hidden="true">
@@ -20,24 +20,24 @@
 <g fill="none" stroke="#7891fe" opacity=".55" stroke-width=".85"><ellipse cx="118" cy="62" rx="97" ry="28" transform="rotate(-17 118 62)" stroke-dasharray="2 4"/><ellipse cx="118" cy="62" rx="77" ry="38" transform="rotate(22 118 62)" opacity=".44"/></g>
 <g fill="url(#blue)" transform="rotate(10 118 62)"><use href="#ray"/><use href="#ray" transform="rotate(45 118 62)"/><use href="#ray" transform="rotate(90 118 62)"/><use href="#ray" transform="rotate(135 118 62)"/><use href="#ray" transform="rotate(180 118 62)"/><use href="#ray" transform="rotate(225 118 62)"/><use href="#ray" transform="rotate(270 118 62)"/><use href="#ray" transform="rotate(315 118 62)"/></g>
 <g fill="#617bfe"><path d="M57 20Q57 29 66 29Q57 29 57 38Q57 29 48 29Q57 29 57 20M183 77Q183 84 190 84Q183 84 183 91Q183 84 176 84Q183 84 183 77"/><circle cx="201" cy="31" r="3"/><circle cx="42" cy="92" r="2.5"/></g></svg>
-<h1>O que vamos criar?</h1><div class="subtitle">Do primeiro script à prévia em 3D.</div></div>
+<h1>O que vamos criar?</h1><div class="subtitle">Uma ideia, várias tarefas em paralelo.</div></div>
 <div id="ideas">
-<button data-p="Planeje e escreva um gerador Luau de mapa para Roblox com "><i data-i="code"></i>Criar um mapa</button>
+<button data-p="Use criar_jogo para gerar e validar um jogo de colheita no Roblox com "><i data-i="code"></i>Criar um jogo</button>
 <button data-p="Liste os arquivos, identifique possíveis problemas e proponha correções para "><i data-i="scan"></i>Revisar código</button>
-<button data-p="Use a ferramenta Blender para criar uma cena JSON e exportar um modelo GLB de "><i data-i="list"></i>Criar modelo 3D</button>
+<button data-p="Use arvore para gerar e anexar uma árvore GLB. Crie também a cena JSON com "><i data-i="list"></i>Criar modelo 3D</button>
 <button data-p="Leia e resuma os pontos principais desta página, citando a fonte. "><i data-i="globe"></i>Explorar um link</button></div>
 <button id="connect"><i data-i="key"></i><span>Conectar à SandBase</span><i data-i="right"></i></button>
 </div>
 <div id="thread"></div><div id="live"></div>
 </section>
-<footer><div class="bar" id="livebar" hidden><small id="stats" class="fill"></small><button class="secondary" id="pause">Pausar</button></div>
+<footer><div class="bar" id="livebar" hidden><small id="stats" class="fill"></small><button id="halt" class="danger" aria-label="Interromper">Parar</button><button class="secondary" id="pause">Pausar</button></div>
 <div id="composer">
 <div id="attachments"></div>
 <textarea rows="1" placeholder="Peça algo ao Lume…" id="prompt" aria-label="Mensagem" maxlength="60000"></textarea>
 <div class="bar"><button id="plus" aria-label="Abrir arquivos" data-i="plus"></button>
-<label class="mode"><i data-i="spark"></i><select id="mode" aria-label="Modo"><option value="work">Agente</option><option value="read">Leitura</option><option value="chat">Conversa</option></select><i data-i="down"></i></label>
+<label class="mode"><i data-i="spark"></i><select id="mode" aria-label="Modo"><option value="work">Agente</option><option value="auto">Autônomo</option><option value="dev">Equipe</option><option value="read">Leitura</option><option value="chat">Conversa</option></select><i data-i="down"></i></label>
 <button id="web" aria-pressed="false"><i data-i="globe"></i>Web</button><span class="fill"></span><button id="send" aria-label="Enviar" class="primary" data-i="up"></button></div></div>
-<div id="foot"><button id="security"><i data-i="shield"></i>Sandbox ativa</button><span>·</span><button id="folder"><i data-i="folder"></i>~/Lume</button><button id="meter" aria-label="Uso da SandBase" hidden></button></div>
+<div id="foot"><button id="security"><i data-i="shield"></i>Sandbox ativa</button><span>·</span><button id="folder"><i data-i="folder"></i>~/Lume</button><button id="meter" aria-label="Cota do perfil" hidden></button></div>
 </footer></main>
 <dialog id="sheet"><div class="sheethead"><h2 id="title"></h2><button aria-label="Fechar" id="close" data-i="close"></button></div><div id="panel"></div></dialog>
 <input id="upload" type="file" multiple hidden><div id="toast" role="status" hidden></div>

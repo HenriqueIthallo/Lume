@@ -1,0 +1,112 @@
+"""Local queue tests, with a deterministic provider and no network."""
+import time,threading,json,io,zipfile
+from unittest.mock import patch
+import agent,vault as v,projects as pr,queuehub as h,gateway as g,rate,geometry,scene,creative,islands,studio
+def local(ok,reject):
+    h.init()
+    h.memory_low=lambda:False
+    def wait(f):
+        until=time.monotonic()+8
+        while not f():
+            if time.monotonic()>until:raise AssertionError('Espera: '+str([(x.role,x.current,x.t['error']) for x in h.running()]))
+            time.sleep(.012)
+    def join():
+        wait(lambda:not h.jobs)
+    def answered(text):return dict(role='assistant',content=text),12
+    def calls(*pairs):
+        return dict(role='assistant',content='',tool_calls=[dict(id=str(i),type='function',function=dict(name=n,arguments=v.js(a))) for i,(n,a) in enumerate(pairs)]),10
+    old=pr.current()
+    pr.select('Atividade',True)
+    v.write('alvo.txt',b'alpha','-')
+    x=agent.Job('','A','auto',False)
+    y=agent.Job('','B','chat',False)
+    ready=threading.Barrier(3)
+    go=threading.Event()
+    def mock(p,msgs,tools,j):
+        if j.t['step']==1:
+            ready.wait(6)
+            go.wait(6)
+            if j is y:return answered('inicial')
+            return calls(('ler',dict(arquivo='alvo.txt')),('listar',{}))
+        if j is y:return answered(msgs[-1]['content'])
+        if j.t['step']==2:
+            if 'alpha' not in msgs[-2]['content']:raise AssertionError('contexto incorreto')
+            return calls(('escrever',dict(arquivo='alvo.txt',conteudo='beta')),('anexar',dict(arquivo='alvo.txt',titulo='teste')))
+        return answered('pronto')
+    with patch.object(g,'complete',mock):
+        h.launch(x);h.launch(y)
+        ready.wait(6)
+        ok(len(h.running())==2 and h.active_calls==2)
+        h.act(y,'steer',{'text':'correção'})
+        h.act(y,'pause',{'paused':True})
+        pr.select('Segundo',True)
+        v.write('alvo.txt',b'gamma','-')
+        go.set()
+        wait(lambda:x.done)
+        ok(y.paused.is_set() and not y.done)
+        h.act(y,'pause',{'paused':False})
+        join()
+    ok(v.read('alvo.txt')==b'gamma')
+    ok(x.t['answer']=='pronto' and y.t['answer']=='correção')
+    ok(len(x.t['files'])==1)
+    data=dict(chat=x.chat,id=x.t['files'][0]['id'])
+    reject(h.attachment,data)
+    pr.select('Atividade')
+    ok(v.read('alvo.txt')==b'beta')
+    v.write('alvo.txt',b'novo',v.digest(b'beta'))
+    ok(h.attachment(data)==b'beta')
+    reject(agent.run_tool,x,'escrever',dict(arquivo='alvo.txt',conteudo='conflito'))
+    reject(agent.run_tool,x,'anexar',dict(arquivo='../../cred',titulo='inválido'))
+    reject(h.attachment,dict(chat=y.chat,id=data['id']))
+    ok(all(r['state']=='concluída' for r in h.finished()))
+    j=agent.Job('','Equipe','dev',False)
+    meet=threading.Barrier(2)
+    def agents(p,msgs,tools,t):
+        if t.parent:
+            meet.wait(6)
+            return answered('ok '+t.role)
+        if t.t['step']==1:
+            return calls(('delegar',dict(equipe=v.js([dict(papel=n,tarefa='revisar') for n in ('Revisão','Mapa')]))))
+        return answered(msgs[-1]['content'])
+    with patch.object(g,'complete',agents):
+        h.launch(j);join()
+    ok(j.delegated==2 and 'ok Revisão' in j.t['answer'] and 'ok Mapa' in j.t['answer'])
+    ok(len(h.finished())==5)
+    w=agent.Job('','Interrompida','auto',False)
+    w.managed=True
+    h.mark(w)
+    h.init()
+    ok(any(e['state']=='interrompida' for e in h.finished()))
+    with patch.object(g,'complete',return_value=answered('retomada')):
+        r=h.resume(w.id);join()
+        ok(v.history(r['chat'])[-1]['answer']=='retomada')
+    r=agent.Job('','cancelar','auto',False)
+    r.paused.set()
+    h.launch(r);h.act(r,'stop',{});join()
+    ok(bool(r.t['error']))
+    p=dict(g.DEFAULT,base='https://unit.example/v1',rpm=7)
+    rate.reserve(p=p)
+    ok(rate.meter(p)['cap']==7 and rate.meter(p)['used']==1)
+    reject(rate.reserve,None,dict(p,name='Outra rota'))
+    reject(g.profile,dict(g.DEFAULT,rpm=31))
+    reject(g.profile,dict(g.DEFAULT,rpm=0))
+    ok(rate.cap(dict(p,rpm=3))==3)
+    game=islands.create('jogo.rbxlx','Ilhas',False,5)
+    raw=v.read(game['mapa'])
+    ok(game['pacote']=='jogo.zip' and len(studio.scripts(raw))==2 and len(islands.outline(raw))>=7)
+    with zipfile.ZipFile(io.BytesIO(v.read(game['pacote']))) as z:
+        ok(z.read('Pomar.rbxlx')==raw and b'local save=false' in z.read('src/Pomar.server.luau'))
+        ok('tree' in json.loads(z.read('default.project.json')))
+    reject(islands.create,'jogo.rbxlx','Teste',False,42)
+    reject(islands.create,'../out.rbxlx','Teste',False,42)
+    tree=geometry.tree(18,2)
+    glb=scene.generate(tree,'glb')
+    ok(len(geometry.parse(glb,'a.glb'))==7)
+    ok(len(geometry.parse(scene.generate(tree,'obj'),'a.obj')[0]['faces'])>1000)
+    reject(geometry.tree,0,0)
+    reject(geometry.mesh,dict(points=[[0,0,0]]*3,faces=[[0,1,99]]))
+    reject(agent.run_tool,w,'anexar',dict(arquivo='token.key',titulo='x'))
+    ok('delegar' not in w.names and 'arvore' in w.names and 'anexar' in w.names)
+    ok('delegar' in j.names and not h.running())
+    pr.select(old)
+

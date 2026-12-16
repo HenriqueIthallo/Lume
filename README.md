@@ -1,29 +1,38 @@
-# Lume para Termux
+# Lume 3.0 para Termux
 
-Chat móvel com streaming, ferramentas de projeto, integração Roblox e prévia 3D para Blender.
+Agentes paralelos, chat com streaming, criação de jogos Roblox e modelos 3D no navegador do celular.
 
-## Instalar ou migrar da versão 1
+[Instalador](./Lume-3.sh?raw=true) · [ZIP do aplicativo](./Lume-3.zip?raw=true) · [Guia e comandos](LEIA-ME.md)
 
-[Baixar o Lume 2.0.0](./Lume-2.zip?raw=true) · [Guia completo](LEIA-ME.md)
+## Instalação pelo celular
 
-Encerre o Lume com Ctrl+C. Para instalar sem conceder acesso ao armazenamento compartilhado, abra esta página no GitHub, copie a URL do repositório e configure a variável `REPO` com o nome do proprietário e do repositório. Use apenas uma origem de confiança.
+Feche o Lume antigo com Ctrl+C. Baixe o instalador usando o link acima e confira o SHA-256 com o valor do mantenedor. Substitua DONO pelo nome da conta do repositório. Se o Termux precisar acessar a pasta Download pela primeira vez, use `termux-setup-storage`.
 
 ```bash
-REPO="DONO/Lume"
-pkg install -y python ca-certificates openssl-tool zstd curl &&
-curl -fLsS "https://raw.githubusercontent.com/$REPO/main/Lume-2.zip" -o "$HOME/Lume-2.zip" &&
-echo "6bf372e7c9ae3e0f5dddb99b08046f7e9bcaf56d42ac47a0fe03a3c59e0c621c  $HOME/Lume-2.zip" | sha256sum -c - &&
-python -I "$HOME/Lume-2.zip" instalar &&
-lume teste &&
+bash /sdcard/Download/Lume-3.sh DONO/Lume
 lume
 ```
 
-A partir daí, abra com `lume`. Use `lume doctor` para verificar a instalação. O histórico e as chaves ficam no aparelho, fora da pasta que o modelo pode acessar. O provedor recebe as mensagens, os anexos enviados e o conteúdo retornado pelas ferramentas. Não importe dados confidenciais.
+O instalador verifica as dependências e oferece a preparação opcional do Blender via Debian e a instalação do FFmpeg. Sem esses extras você pode abrir o painel, usar o gerador de jogos, criar malhas e exportar GLB ou OBJ.
 
-## Atualizações
+## Experimente
 
-O ZIP da versão 2.0.0 está na branch principal. O comando `lume update` usa as releases assinadas. Ele requer uma chave pública de confiança e um canal configurado. O proprietário pode iniciar o canal neste repositório existente com `lume update init DONO/Lume`, seguido de `lume release` no Termux com GitHub CLI conectado. Guarde a chave privada fora do projeto. Para outros aparelhos use o comando de inicialização com a chave **pública** conforme o [guia](LEIA-ME.md).
+- **Tarefas** permite alternar entre conversas e acompanhar os agentes que trabalham em segundo plano.
+- **Equipe** configura o número de consultas simultâneas, perfis por especialidade e notificações. Selecione o modo Equipe no chat para habilitar delegação.
+- **3D → Gerar árvore** gera uma árvore local. Exporte o modelo ou renderize um giro MP4 com Blender e FFmpeg.
+- **Roblox → Criar jogo local** gera Pomar das Ilhas como RBXLX e ZIP para Rojo. Abra no Studio e escolha Play para gerar o cenário. Teste em um lugar privado antes de publicar.
 
-## Desenvolvimento
+O chat envia ao provedor mensagens, anexos selecionados e resultados das ferramentas. Guarde credenciais fora da pasta do projeto. O controle de acesso é aplicado pela aplicação. Outros processos com os mesmos direitos no Termux podem ler dados locais.
 
-Na raiz dos fontes, use `python -I build.py` e `python -I Lume-2.zip teste`. O pacote inclui os módulos Python, a interface e a documentação. O Blender é opcional para gerar arquivos .blend e renders. A exportação GLB funciona sem ele.
+## Atualizar
+
+Use `lume update check` e `lume update` com o Lume fechado. O canal por hash registrado pelo instalador pede o SHA-256 do ZIP quando encontra uma versão superior. O canal opcional de releases assinadas requer chave pública e manifesto. Veja [as diferenças no guia](LEIA-ME.md#atualizar). Use `lume update rollback` para voltar à versão anterior compatível.
+
+## Testar e compilar
+
+```bash
+python -I build.py
+python -I Lume-3.zip teste
+```
+
+O autoteste usa dados temporários e provedores simulados. Ele não publica no Roblox, não envia chaves e não exige uma conta de IA. A atualização mantém os pacotes legados da série 2 para compatibilidade.

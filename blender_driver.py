@@ -58,6 +58,15 @@ scene.render.film_transparent=True
 scene.render.filepath='//render.png'
 scene.render.image_settings.file_format='PNG'
 bpy.ops.wm.save_as_mainfile(filepath=str(root/'modelo.blend'),compress=True)
-if args[1:]!=['blend']:
+if args[1:]==['mp4']:
+    scene.render.film_transparent=False
+    scene.render.resolution_x=scene.render.resolution_y=384
+    scene.cycles.samples=3
+    for i in range(36):
+        angle=2*math.pi*i/36
+        aim(scene.camera,(5*math.cos(angle),5*math.sin(angle),2.35))
+        scene.render.filepath=str(root/('f%04d.png'%i))
+        bpy.ops.render.render(write_still=True)
+elif args[1:]!=['blend']:
     bpy.ops.render.render(write_still=True)
 

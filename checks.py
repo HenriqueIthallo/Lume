@@ -205,6 +205,7 @@ def local():
         ok('roblox_cloud' in agent.Job('','Teste','work',False).names)
         pr.select(original)
         ok(not roblox.info()['hasKey'] and v.read('cena.json',True) is None)
+        import tests3; tests3.local(ok,reject)
 
         os.close(v.root)
         v.db.close()

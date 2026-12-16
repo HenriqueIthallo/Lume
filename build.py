@@ -13,7 +13,7 @@ digest=hashlib.sha256()
 for name,block in sources.items():
     digest.update(name.encode()+b'\0'+hashlib.sha256(block).digest())
 sources['releases.py']=sources['releases.py'].replace(b"STAMP='REPLACE_AT_BUILD'",("STAMP='"+digest.hexdigest()+"'").encode(),1)
-out=Path('Lume-2.zip')
+out=Path('Lume-3.zip')
 if out.is_symlink(): raise ValueError('Destino inseguro.')
 with zipfile.ZipFile(out,'w') as z:
     for name,raw in sources.items():

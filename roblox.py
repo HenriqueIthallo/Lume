@@ -116,11 +116,16 @@ def backup_list():
 def backup_file(name):
     check(name in backup_list())
     return (p.snapdir()/'maps'/name).read_bytes()
-def image(path):
-    data=v.read(path)
+def image(path,frozen=None):
+    data=v.read(path) if frozen is None else frozen
     check(data.startswith(b'\x89PNG\r\n\x1a\n') and len(data)<=8*1024*1024,'Use PNG de até 8 MiB.')
     return data
-def execute(action,d,*,agent=False):
+import threading
+cloud_lock=threading.RLock()
+def execute(action,d,*,agent=False,frozen=None):
+    with cloud_lock:
+        return _execute(action,d,agent,frozen)
+def _execute(action,d,agent,frozen):
     check(action in ACTIONS and isinstance(d,dict))
     check(not agent or action not in ('teste','logs','config','gravar_config'),'Ação restrita ao painel do proprietário.')
     cfg,u,l,base=project()
@@ -135,7 +140,7 @@ def execute(action,d,*,agent=False):
     if action in ('mapa','backup','publicar'):
         transport('GET',path)
         if action=='publicar':
-            raw=v.read(d['arquivo'])
+            raw=v.read(d['arquivo']) if frozen is None else frozen
             check(raw.lstrip().startswith((b'<roblox',b'<?xml')),'Arquivo de place inválido.')
         old=transport('GET','/asset-delivery-api/v1/assetId/'+l,binary=True)
         name=backup(old,l)
@@ -160,17 +165,17 @@ def execute(action,d,*,agent=False):
     if action=='imagem':
         typ='groupId' if cfg['group'] else 'userId'
         obj={'assetType':'Image','displayName':short(d['nome']),'description':'','creationContext':{'creator':{typ:number(cfg['creator'])}}}
-        return transport('POST','/assets/v1/assets',*form({'request':js(obj)},('fileContent',image(d['arquivo']))))
+        return transport('POST','/assets/v1/assets',*form({'request':js(obj)},('fileContent',image(d['arquivo'],frozen))))
     if action=='miniatura':
         url=f'/legacy-game-internationalization/v1/game-thumbnails/games/{u}/language-codes/'+token(d['idioma'])+'/image'
-        return transport('POST',url,*form({},('files',image(d['arquivo']))))
+        return transport('POST',url,*form({},('files',image(d['arquivo'],frozen))))
     if action in ('passe','produto'):
         ident='/'+number(d['id']) if d.get('id') else ''
         url=passes if action=='passe' else products
         fields={'name':short(d['nome'],50),'description':short(d.get('descricao',''),1000)}
         if action=='passe': fields['isForSale']='true' if d.get('venda') is True else 'false'
         if d.get('preco') or action=='produto' or d.get('venda'): fields['price']=number(d['preco'])
-        file=('imageFile',image(d['arquivo'])) if d.get('arquivo') else None
+        file=('imageFile',image(d['arquivo'],frozen)) if d.get('arquivo') else None
         return transport('PATCH' if ident else 'POST',url+ident,*form(fields,file))
     if action=='mensagem':
         return transport('POST',base+':publishMessage',{'topic':token(d['topico']),'message':short(d['texto'],950)})
@@ -199,6 +204,7 @@ def run(job,action,args):
     p.sanitized(js(args))
     check(action in ACTIONS)
     details=js(args)
+    data=None
     if args.get('arquivo') and action!='mapa':
         data=v.read(p.safer_file(args['arquivo']))
         details+='\n'+str(len(data))+' bytes · SHA-256 '+v.digest(data)
@@ -206,5 +212,5 @@ def run(job,action,args):
     job.ask(ACTIONS[action]+'?',f'Roblox · {u} / {l}',details)
     if args.get('arquivo') and action!='mapa':
         check(data==v.read(args['arquivo']),'Arquivo alterado durante a confirmação.')
-    return public_answer(execute(action,args,agent=True))
+    return public_answer(execute(action,args,agent=True,frozen=data))
 

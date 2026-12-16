@@ -70,6 +70,8 @@ def profile(d,save=False):
     p['reportUsage']=bool(d.get('reportUsage',False))
     p['context']=int(d.get('context',100000))
     check(1000<=p['context']<=3000000,'Histórico de 1.000 a 3 milhões de caracteres.')
+    p['rpm']=int(d.get('rpm',30))
+    check(1<=p['rpm']<=(30 if rate.matches(p) else 600),'Cota inválida. SandBase aceita até 30/min no Lume.')
     if save:
         db[name]=p
         v.put('providers',db)
@@ -140,10 +142,10 @@ def request(url,body=None,p=None):
         raise
 
 def models(p):
-    if rate.matches(p): rate.reserve()
+    rate.reserve(p=p)
     try: conn,r=request(p['base']+'/models',p=p)
     except rate.RateLimited as e:
-        if rate.matches(p): rate.block(e.delay)
+        rate.block(e.delay,p)
         raise
     try:
         a=json.loads(r.read(4000000))['data']
@@ -175,6 +177,7 @@ def complete(p,messages,tools,job):
     if tools: body['tools']=tools
     conn,r=rate.send(p,job,lambda: request(p['base']+'/chat/completions',body,p))
     job.response=r
+    job.current='Conectado · aguardando dados'
     text=reason=''
     calls={}
     finish=None
@@ -206,6 +209,7 @@ def complete(p,messages,tools,job):
                 if tc.get('id'): item['id']=tc['id']
                 fn=tc.get('function') or {}
                 for k in ['name','arguments']: item['function'][k]+=fn.get(k) or ''
+                check(len(calls)<=20 and len(item['function']['arguments'])<=1000000,'Chamada extensa demais.')
                 if item['function']['name']:
                     job.current='Preparando · '+item['function']['name'][:50]
                     job.arguments=item['function']['arguments'][-2400:]

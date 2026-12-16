@@ -24,53 +24,58 @@ def retry_seconds(header):
 def matches(p):
     return urllib.parse.urlsplit(p['base']).hostname=='api.sandbase.ai'
 
-def window(now):
-    d=v.get(STORE,{})
+def key(p):
+    return STORE if not p or matches(p) else 'rate3/'+urllib.parse.urlsplit(p['base']).hostname
+def cap(p):
+    return min(30 if not p or matches(p) else 600,max(1,int((p or {}).get('rpm',30))))
+def window(now,p=None):
+    d=v.get(key(p),{})
     log=[x for x in d.get('log',[]) if x>now-WINDOW]
-    due=max(d.get('until',0),log[-1]+GAP if log else 0,log[0]+WINDOW+.1 if len(log)>=CAP else 0)
+    due=max(d.get('until',0),log[-1]+(GAP if cap(p)==30 else 60/cap(p)+.01) if log else 0,log[-cap(p)]+WINDOW+.1 if len(log)>=cap(p) else 0)
     return log,max(0,due-now)
 
-def meter():
+def meter(p=None):
     with v.LOCK:
-        log,wait=window(time.time())
-        return dict(used=len(log),cap=CAP,wait=math.ceil(wait))
+        log,wait=window(time.time(),p)
+        return dict(used=len(log),cap=cap(p),wait=math.ceil(wait))
 
-def block(seconds):
+def block(seconds,p=None):
     with v.LOCK:
-        d=v.get(STORE,{})
+        d=v.get(key(p),{})
         d['until']=max(d.get('until',0),time.time()+seconds+.25)
-        v.put(STORE,d)
+        v.put(key(p),d)
 
-def reserve(job=None):
+def reserve(job=None,p=None):
     announced=False
     while True:
-        if job: job.check()
+        if job: job.gate()
         with v.LOCK:
             now=time.time()
-            log,delay=window(now)
+            log,delay=window(now,p)
             if delay<=0:
-                v.put(STORE,dict(log=log+[now]))
+                v.put(key(p),dict(log=log+[now]))
                 return
         secs=math.ceil(delay)
         if not job or delay>600:
-            raise v.Notice(f'Limite SandBase · aguarde {secs} s para consultar novamente.')
-        job.current=f'Limite SandBase · {len(log)}/{CAP} · retomando em {secs} s'
+            raise v.Notice(f'Cota do provedor · aguarde {secs} s para consultar novamente.')
+        job.current=f'Cota do provedor · {len(log)}/{cap(p)} · retomando em {secs} s'
         if job.terminal and not announced:
             print(job.current)
             announced=True
         job.cancel.wait(min(delay,1))
 
 def send(p,job,request):
-    sand=matches(p)
     for attempt in range(3):
-        if sand: reserve(job)
+        reserve(job,p)
         job.check()
-        if hasattr(job,"gate"): job.gate()
-        job.current=f"Consultando {p['name']} · {job.t['step']}/{p['steps'] or '∞'}"
+        if job.paused.is_set():
+            job.gate()
+            reserve(job,p)
+        job.clock=time.monotonic()
+        job.current=f"Aguardando primeiro token · {p['name']} · {job.t['step']}/{p['steps'] or '∞'}"
         job.t['requests']=job.t.get('requests',0)+1
         try: return request()
         except RateLimited as e:
-            if not sand: raise
-            block(e.delay)
+            block(e.delay,p)
             if attempt>=2 or e.delay>599 or not p['model'].endswith((':free','-free')): raise
-            job.event('HTTP 429 · SandBase',f'Retomada automática em pelo menos {e.delay} s. Tentativa {attempt+1}/2.','warn')
+            job.event('HTTP 429 · Provedor',f'Retomada automática em pelo menos {e.delay} s. Tentativa {attempt+1}/2.','warn')

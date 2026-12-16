@@ -18,21 +18,21 @@ function liveText(j){
  paint(p,j.partial||'');$('thinking').hidden=!j.thought;
  if(j.thought){let near=q.scrollTop+q.clientHeight>=q.scrollHeight-50;paint(q,j.thought);if(near)q.scrollTop=q.scrollHeight}
  a.hidden=!j.args;if(j.args){a.textContent=j.args;a.scrollTop=a.scrollHeight}
- $('stats').textContent=(j.paused?'Pausa no próximo passo · ':'')+'Etapa '+j.t.step+' · ≈'+statsNum(j.estimate)+' tokens · ≈'+(j.rate||0)+' t/s';
+ $('stats').textContent=(j.paused?'Pausa no próximo passo · ':'')+'Etapa '+j.t.step+(j.estimate?' · ≈'+statsNum(j.estimate)+' tokens · ≈'+(j.rate||0)+' t/s':' · '+(j.wait||0)+' s');
  $('pause').textContent=j.paused?'Retomar':'Pausar'
 }
 $('pause').onclick=async()=>{if(current){const paused=!current.paused;await call('pause',{id:current.id,paused});$('pause').textContent=paused?'Retomar':'Pausar';if(paused)toast('Pausa antes da próxima ação. A chamada atual pode terminar.')}};
 let connection;
-async function followStream(j){
+async function followStream(j,gen){
  if(connection)connection.abort();
  connection=new AbortController();
- const r=await fetch('/api/stream',{method:'POST',headers:{'Authorization':'Bearer '+secret,'Content-Type':'application/json'},body:JSON.stringify({id:j.id}),signal:connection.signal});
+ const r=await fetch('/api/stream',{method:'POST',headers:{'Authorization':'Bearer '+secret,'Content-Type':'application/json','X-Lume-Project':btoa(unescape(encodeURIComponent(S.project)))},body:JSON.stringify({id:j.id}),signal:connection.signal});
  if(!r.ok)throw Error('Reconectando ao Lume…');
  const rd=r.body.getReader(),decoder=new TextDecoder();
  let buf='';
  while(true){
     const {done,value}=await rd.read();
-    if(done)return;
+    if(done||gen!==generation)return;
     buf+=decoder.decode(value,{stream:true});
     let pos;
     while((pos=buf.indexOf('\n\n'))>=0){
@@ -88,11 +88,16 @@ function highlight(s){
 }
 function decorateEditor(path,d){
  $('source').parentElement.insertAdjacentHTML('afterend',section2(btn('high','Sintaxe')+btn('diff','Comparar')+(path?btn('renamePath','Mover'):''))+'<pre hidden id="inspect"></pre>');
+ if(/\.lua(u)?$/i.test(path)){
+   $('inspect').insertAdjacentHTML('beforebegin',btn('lint','Revisar script salvo'));
+   $('lint').onclick=async()=>{const r=await call('review_lua',{path});$('inspect').hidden=false;$('inspect').textContent=JSON.stringify(r,null,2)}
+ }
  $('high').onclick=()=>{const p=$('inspect');p.hidden=false;p.innerHTML=highlight($('source').value)};
  $('diff').onclick=()=>{const a=d.text.split('\n'),b=$('source').value.split('\n');let lines=[];for(let i=0;i<Math.max(a.length,b.length);i++)if(a[i]!==b[i])lines.push((a[i]==null?'':`<span class="tok1">− ${esc(a[i])}</span>\n`)+(b[i]==null?'':`<span class="tok2">+ ${esc(b[i])}</span>`));$('inspect').hidden=false;$('inspect').innerHTML=lines.join('\n')||'Sem alterações.'};
  if(path)$('renamePath').onclick=async()=>{let dest=prompt('Novo caminho do arquivo salvo',path);if(dest&&dest!==path){await call('rename_file',{path,dest,hash:d.hash});files()}}
 }
 async function asset(path){
+ if(/\.(glb|obj|mp4|mp3|wav|webm|html?|svg)$/i.test(path))return showFile({path});
  if(/\.rbx[lm]x?$/i.test(path))return mapPanel(path);
  if(/\.(zip|mcpack|mcaddon)$/i.test(path)){
     openPanel('Arquivo compactado',`<b>${esc(path)}</b>${field2('destFolder','Pasta nova','Importado')}${section2(btn('extract','Extrair','primary')+btn('dl','Baixar'))}`);
@@ -106,7 +111,8 @@ async function asset(path){
  }
 }
 async function mapPanel(path){
- openPanel('Mapa Roblox',`<b>${esc(path)}</b>${section2(btn('dl','Baixar')+btn('backF','Arquivos'))}${section2(btn('play','Simular')+btn('scene','Render 3D')+btn('ui','Render UI'))}<div class="hint">Motores isolados opcionais. Se estiverem ausentes, um pacote de teste será criado para computador.</div><h3>Scripts</h3><div id="luau">Analisando mapa…</div>`,'map');
+ openPanel('Mapa Roblox',`<b>${esc(path)}</b>${section2(btn('dl','Baixar')+btn('backF','Arquivos'))}${section2(btn('play','Simular')+btn('scene','Render 3D')+btn('ui','Render UI'))}<div class="hint">Motores isolados opcionais. Se estiverem ausentes, um pacote de teste será criado para computador.</div>${section2(btn('structure','Hierarquia')+btn('checkGame','Validar')+btn('simulate','Economia'))}<pre id="analysis" hidden></pre><h3>Scripts</h3><div id="luau">Analisando mapa…</div>`,'map');
+ for(const [id,op] of [['structure','outline'],['checkGame','validate_game'],['simulate','rehearse']])$(id).onclick=async()=>{const r=await call(op,{path});$('analysis').hidden=false;$('analysis').textContent=JSON.stringify(r,null,2)};
  $('dl').onclick=()=>download(path);$('backF').onclick=files;
  for(const mode of ['play','scene','ui'])$(mode).onclick=async()=>{
   let r=await call('headless',{name:mode==='play'?'testes':'render',mode,path});openPanel('Resultado',`<pre>${esc(r.text)}</pre>${btn('mapback','Arquivos')}`);$('mapback').onclick=files
@@ -126,7 +132,7 @@ async function mapPanel(path){
 }
 async function robloxPanel(){
  const info=await call('integrations'),r=info.roblox;
- openPanel('Roblox · '+S.project,`<div class="rbhead">${ico('roblox',30)}<div><b>Open Cloud</b><div>${r.hasKey?'Chave salva localmente':'Configure o acesso'} · ${S.rights.rbx?'IA autorizada':'IA desconectada'}</div></div></div>
+ openPanel('Roblox · '+S.project,`${section2(btn('newGame','Criar jogo local','primary','roblox')+btn('localGames','Arquivos'))}<div class="rbhead">${ico('roblox',30)}<div><b>Open Cloud</b><div>${r.hasKey?'Chave salva localmente':'Configure o acesso'} · ${S.rights.rbx?'IA autorizada':'IA desconectada'}</div></div></div>
  <details ${r.hasKey?'':'open'}><summary>Projeto e chave</summary>
  ${field2('universe','Universe ID',r.universe||'')}${field2('place','Place ID',r.place||'')}
  ${field2('creator','ID do criador para imagens · opcional',r.creator||'')}${tick2('group','Criador é um grupo',r.group)}
@@ -143,6 +149,7 @@ async function robloxPanel(){
  const refresh=()=>{const a=$('action').value,x=r.examples[a];$('payload').value=JSON.stringify(x||{},null,2);$('param').hidden=!x;
  $('guide').textContent=({publicar:'Publica no place selecionado. Exige backup automático.',previas:'Substitui a lista inteira de prévias.',produto:'ID vazio cria um produto. Confira o preço.',passe:'ID vazio cria um passe.',config:'Apenas o DataStore LumeTest.',gravar_config:'Grava apenas no DataStore LumeTest.',teste:'Executa código no Roblox com permissões da experiência. Revise o script antes.',mensagem:'A mensagem pode chegar aos servidores ativos.',mapa:'Salva uma cópia do mapa na pasta da IA. Remova segredos antes de permitir leituras.'})[a]||'Operação limitada pelos escopos da chave.'};
  refresh();$('action').onchange=refresh;
+ $('newGame').onclick=gamePanel;$('localGames').onclick=files;
  $('savecloud').onclick=async()=>{await call('configure',{universe:$('universe').value,place:$('place').value,key:$('cloudkey').value,creator:$('creator').value,group:$('group').checked});await robloxPanel();toast('Configuração local salva. Teste a leitura.')};
  $('removecloud').onclick=async()=>{if(confirm('Remover a chave?')){await call('configure',{clear:true});robloxPanel()}};
  $('access').onclick=projectsPanel;$('maps').onclick=files;
@@ -200,12 +207,12 @@ function preview(canvas,items){
 }
 async function scenePanel(){
  const d=await call('integrations'),f=(await call('files')).files.filter(f=>f.path.endsWith('.json'));
- openPanel('Blender · Estúdio 3D',`<canvas id="viewport" width="800" height="450"></canvas><div class="row"><small id="count" class="fill">Arraste para girar</small><input aria-label="Zoom" type="range" id="zoom" min=".5" max="2.5" value="1" step=".05"></div>
+ openPanel('Blender · Estúdio 3D',`${section2(btn('plant','Gerar árvore','secondary','spark')+btn('crystal','Cristal'))}<canvas id="viewport" width="800" height="450"></canvas><div class="row"><small id="count" class="fill">Arraste para girar</small><input aria-label="Zoom" type="range" id="zoom" min=".5" max="2.5" value="1" step=".05"></div>
  <label class="field">Cena<select id="loadscene"><option value="">Cristal · exemplo</option>${f.map((x,i)=>`<option value="${i}">${esc(x.path)}</option>`).join('')}</select></label>
  <details><summary>Editar geometria JSON</summary><label class="field">Posição, tamanho, rotação e cor<textarea id="geometry" class="code" spellcheck="false"></textarea></label>${section2(btn('refresh3d','Atualizar prévia')+btn('save3d','Salvar JSON'))}</details>
  ${field2('base3d','Nome sem extensão','Cristal')}
  <h3>Exportar modelo</h3><div class="hint">${d.blender?'Blender local detectado. PNG usa Cycles na CPU.':'A exportação GLB funciona neste aparelho. Para gerar .blend e PNG, extraia o pacote em um computador com Blender e siga o guia incluído.'}</div>
- ${section2(btn('glb','GLB','primary')+btn('zip3d','Pacote Blender')+(d.blender?btn('blend','.blend')+btn('png','PNG'):''))}
+ ${section2(btn('glb','GLB','primary')+btn('obj','OBJ')+btn('zip3d','Pacote Blender')+(d.blender?btn('blend','.blend')+btn('png','PNG')+btn('mp4','Giro MP4'):''))}
  <div id="made"></div>`,'scene');
  const read=()=>JSON.parse($('geometry').value);
  const output=ext=>$('base3d').value.trim()+'.'+ext;
@@ -217,9 +224,14 @@ async function scenePanel(){
    else{const path=f[+k].path;$('geometry').value=(await call('open',{path})).text;$('base3d').value=path.slice(0,-5)}
    refresh()
  };
+ $('plant').onclick=async()=>{
+  const seed=Math.floor(Math.random()*99999);
+  const x=await call('tree',{seed,density:5});$('geometry').value=JSON.stringify(x);$('base3d').value='Arvore-'+seed;$('loadscene').value='';refresh()
+ };
+ $('crystal').onclick=()=>scenePanel();
  $('refresh3d').onclick=refresh;
  $('save3d').onclick=async()=>{await refresh();await call('edit',{path:output('json'),text:JSON.stringify(read(),null,2),hash:'-'});toast('Cena salva. Para editar, abra Arquivos.')};
- for(const kind of ['glb','zip','blend','png']){
+ for(const kind of ['glb','zip','blend','png','obj','mp4']){
    const b=$(kind==='zip'?'zip3d':kind);if(!b)continue;
    b.onclick=async()=>{b.disabled=true;$('made').textContent='Gerando arquivo…';
     try{

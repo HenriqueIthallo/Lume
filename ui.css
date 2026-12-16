@@ -121,3 +121,28 @@ code{background:var(--soft);padding:2px 4px;border-radius:4px}
 @media(max-width:390px){#dock{gap:5px;padding:0 8px 4px}#dock button{padding:6px 8px;font-size:12px;gap:5px}#empty{padding-top:5px}#ideas{margin-top:16px}.hero>svg{max-height:14dvh}}
 @media(max-height:540px){#dock{display:none}}
 
+#queuebar{display:flex;align-items:center;gap:6px;padding:0 14px 6px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}
+#queuebar button{min-height:32px;padding:4px 8px;gap:5px;flex-shrink:0}
+#queuebar svg{width:16px;height:16px}
+#counter{color:var(--accent);background:var(--pale);border-radius:12px;min-width:20px;padding:2px}
+#tabs{display:flex;flex:1;gap:6px;min-width:0;overflow:auto;scrollbar-width:none}
+#tabs i{width:7px;height:7px;background:var(--mint);border-radius:50%}
+#tabs .selected{background:var(--pale);color:var(--accent)}
+#queuebar .hot,.task.ask{background:#ffebc4;color:#7b4204}
+#queuebar .hot i{background:#e78315}
+.task,.resultfile{border:1px solid var(--line);border-radius:16px;padding:10px;margin:10px 0;background:var(--bg)}
+.jobopen,.fileopen{width:100%;text-align:left;padding:4px;line-height:1.4}
+.jobopen{display:flex;flex-direction:column;align-items:stretch;gap:4px;overflow-wrap:anywhere}
+.jobmeta,.jobstate,.fileopen small{display:block;font-size:12px;font-weight:500;color:var(--muted)}
+.task.ask span{color:inherit}
+.jobstate{color:var(--mint)}
+.fileopen span{flex:1;min-width:0;overflow-wrap:anywhere}
+.mini img,.mini video,.mini audio,.mini iframe{display:block;width:100%;max-height:54dvh;object-fit:contain;border:0;border-radius:12px;margin:8px 0;background:var(--soft)}
+.mini iframe{height:320px}.mini{min-height:1px}
+.orchard{border-radius:18px;background:linear-gradient(140deg,#143c40,#147566);color:#fff;padding:19px;margin-bottom:14px}
+.orchard small{display:block;margin-top:4px;color:#b7f5d8}.land{margin-bottom:12px;color:#a2ffd6}
+#livebar #halt{color:var(--err)}
+#stats{font-size:12px;overflow-wrap:anywhere}
+@media(max-width:390px){#queuebar{padding:0 6px 4px}.hero>svg{max-height:11dvh}#queuebar button{padding:4px 5px}}
+@media(max-height:540px){#queuebar{display:none}}
+

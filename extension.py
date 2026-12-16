@@ -5,6 +5,34 @@ from vault import check,js,Notice
 
 def response(op,x):
     path=x.get('path','')
+    if op=='skills':return v.get(pr.setting('skills'),{})
+    if op=='skill':
+        d=v.get(pr.setting('skills'),{})
+        key=pr.sanitized(x['name'].strip())
+        check(0<len(key)<=48 and key not in ('constructor','__proto__','prototype'))
+        if x.get('delete'):d.pop(key,None)
+        else:d[key]=pr.sanitized(x['text'].strip()[:5000])
+        check(len(d)<=40)
+        v.put(pr.setting('skills'),d)
+        return d
+    if op=='review_lua':
+        import creative
+        return creative.analyze(v.read(path))
+    if op=='inspect3d':
+        import geometry
+        raw=__import__('queuehub').attachment(x) if x.get('id') else v.read(path)
+        return geometry.parse(raw,path)
+    if op=='tree':
+        import geometry
+        return geometry.tree(int(x.get('seed',17)),int(x.get('density',5)))
+    if op in ('makegame','validate_game','rehearse','outline'):
+        import islands
+        if op=='makegame':return islands.create(path,x['title'],x.get('save') is True,int(x.get('seed',42)))
+        if op=='outline':return islands.outline(v.read(path))
+        return islands.validate(v.read(path),op=='rehearse')
+    if op=='probe':
+        import creative
+        return creative.probe()
     if op=='integrations':
         return dict(roblox=roblox.info(),blender=bool(scene.executable()),repos=studio.REPOS,available=studio.available(),maps=roblox.backup_list(),sample=scene.SAMPLE,version=releases.VERSION)
     if op=='configure': return roblox.configure(x)
@@ -30,6 +58,7 @@ def response(op,x):
     if op=='mesh':
         return scene.meshes(scene.validate(x['scene']))
     if op=='generate':
+        check(x['kind'] in ('png','obj','glb','mp4','zip','blend'))
         data=scene.generate(x['scene'],x['kind'])
         check(path.endswith('.'+x['kind']))
         v.write(path,data,'-')
@@ -66,8 +95,8 @@ def stream(handler,job):
         t=state['t']
         if math.floor(now)!=tick:
             tick=math.floor(now)
-            if rate.matches(job.p): meter=rate.meter()
-        newkey=(t['step'],t['requests'],len(t['events']),t['events'][-1]['sec'] if t['events'] else 0,state['done'])
+            meter=rate.meter(job.p)
+        newkey=(t['step'],t['requests'],len(t['events']),len(t.get('files',[])),len(t.get('notes',[])),t['events'][-1]['sec'] if t['events'] else 0,state['done'])
         if key!=newkey:
             key=newkey
             state['reset']=True
@@ -108,7 +137,7 @@ def cli(cmd,args):
     elif cmd=='blender':
         if not args:
             print('Motor',scene.executable() or 'GLB e ZIP disponíveis · Blender local ausente')
-            print('lume blender cena.json [glb|zip|png|blend]')
+            print('lume blender cena.json [glb|obj|zip|png|blend|mp4]')
         else: print(scene.export(args[0],args[1] if len(args)>1 else 'glb'))
     elif cmd=='projeto':
         if args: pr.select(args[0],True)
@@ -125,11 +154,13 @@ def cli(cmd,args):
         print('Projeto:',pr.current(),'·',len(v.files()),'arquivos')
         print('Provedor:',g.config()['name'],'·',g.config()['model'])
         print('Blender:',scene.executable() or 'somente GLB/pacote')
-        print('Cota SandBase:',rate.meter()['used'],'/ 30')
+        print('Cota do perfil:',rate.meter(g.config())['used'],'/',rate.cap(g.config()))
         try: print('Canal GitHub:',releases.channel())
-        except Notice: print('Canal GitHub não configurado.')
+        except Notice:
+            source=v.PRIVATE/'source.json'
+            print('Canal por hash:',json.loads(source.read_bytes())['repo'] if source.exists() else 'não configurado')
         if cmd=='doctor':
-            for x in ('openssl','zstd','gh'):
+            for x in ('openssl','zstd','gh','ffmpeg','termux-notification','proot-distro','rojo','luau','stylua','selene'):
                 try: print(x,releases.exe(x))
                 except Notice: print(x,'indisponível')
             print('Motores isolados:',studio.available())

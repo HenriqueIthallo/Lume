@@ -1,3 +1,4 @@
+import contextvars,queuehub as hub
 import projects as pr, scene, studio, roblox, itertools, concurrent.futures
 import json, threading, difflib, time, socket, ssl, base64, re
 import vault as v, gateway as g
@@ -32,7 +33,7 @@ BUILDER=[
  spec('importar_zip','Extraia um ZIP em uma pasta nova.',arquivo=PATH,pasta='Pasta de destino'),
  spec('duplicar','Crie uma cópia de um arquivo.',arquivo=PATH,destino=PATH),
  spec('salvar_memoria','Atualize a memória do projeto.',texto='Notas completas.')]
-ART=[spec('blender','Gere GLB, pacote ZIP Blender, blend ou png de um JSON com objects. Cada objeto tem type box, cylinder, sphere, cone ou torus, pos e size [x,y,z], rot em graus, color #RRGGBB, segments 3 a 32. Z é para cima. Crie o JSON antes.',arquivo=PATH,formato='glb, zip, blend ou png')]
+ART=[spec('blender','Gere GLB, pacote ZIP Blender, blend ou png de um JSON com objects. Cada objeto tem type box, cylinder, sphere, cone ou torus, pos e size [x,y,z], rot em graus, color #RRGGBB, segments 3 a 32. Z é para cima. Crie o JSON antes.',arquivo=PATH,formato='glb, obj, zip, blend, mp4 ou png')]
 RBREAD=[spec('scripts_roblox','Liste scripts ou leia um índice de um mapa.',arquivo=PATH,indice='vazio para listar ou número do script')]
 RBWRITE=[
  spec('alterar_script','Troque o código de um script de um mapa RBXL ou RBXLX. Salva checkpoint.',arquivo=PATH,indice='Índice',codigo='Código Luau completo'),
@@ -55,6 +56,11 @@ def run_tool(job,name,a):
     path=a.get('arquivo','')
     job.gate()
     if path: pr.safer_file(path)
+    if name=='delegar':
+        return hub.delegate(job,json.loads(a['equipe']))
+    if name in ('anexar','revisar_imagem','arvore','criar_jogo','inspecionar','compactar','validar_jogo','prever_cena','repositorio_arquivo','midia','analisar_luau','habilidade'):
+        import creative
+        return creative.run(job,name,a)
     if name=='checkpoint':
         job.ask('Criar checkpoint?',pr.current(),'Serão mantidos os últimos oito checkpoints.')
         return pr.checkpoint()
@@ -72,9 +78,11 @@ def run_tool(job,name,a):
         v.write(dest,v.read(path),'-')
         return dest
     if name=='blender':
-        check(a['formato'] in ('blend','glb','zip','png'))
-        job.ask('Gerar modelo?',path,a['formato'])
-        return scene.export(path,a['formato'])
+        check(a['formato'] in ('blend','glb','zip','png','mp4','obj'))
+        if not job.autonomous:job.ask('Gerar modelo?',path,a['formato'])
+        dest=scene.export(path,a['formato'])
+        hub.attach(job,dest,'Modelo 3D')
+        return dest
     if name=='scripts_roblox':
         raw=v.read(path)
         return pr.clean(js(studio.scripts(raw)) if a['indice']=='' else studio.scripts(raw,int(a['indice'])))[:36000]
@@ -98,7 +106,9 @@ def run_tool(job,name,a):
     if name=='plano': return a['passos'][:1600]
     if name=='listar': return pr.clean(js(v.files()))[:28000]
     if name=='ler':
-        s=pr.clean(as_text(v.read(path)))
+        raw=v.read(path)
+        job.seen[path]=v.digest(raw)
+        s=pr.clean(as_text(raw))
         start=max(0,int(a.get('inicio','0')))
         return f'{len(s)} caracteres · a partir de {start}\n'+s[start:start+24000]
     if name=='buscar':
@@ -134,16 +144,31 @@ def run_tool(job,name,a):
         data=new.encode()
         check(len(data)<=512000 and len(before)<=512000 and b'\0' not in data,'Edição por IA limitada a 512 kB de texto.')
         if data==old: return 'Sem mudanças.'
-        job.ask('Criar arquivo?' if old is None else 'Alterar arquivo?',path,diff(before,new))
+        if job.autonomous and old is not None:
+            check(job.seen.get(path)==v.digest(old),'Leia a versão atual antes de modificar. Outro agente pode ter editado.')
+        if not job.autonomous: job.ask('Criar arquivo?' if old is None else 'Alterar arquivo?',path,diff(before,new))
+        job.gate()
         v.write(path,data,v.digest(old))
+        job.seen[path]=v.digest(data)
         return f'{path} · {len(data)} bytes salvos.'
     raise Notice('Ferramenta inválida.')
 
 class Stopped(Notice): pass
 
 class Job:
-    def __init__(self,chat,prompt,mode,web,images=None,terminal=False):
-        self.p=g.config()
+    def __init__(self,chat,prompt,mode,web,images=None,terminal=False,profile=None):
+        self.p=dict(profile or g.config())
+        self.project=pr.current()
+        self.parent=''
+        self.role='Coordenador' if mode=='dev' else 'Agente'
+        self.delegated=0
+        self.managed=False
+        self.sealed=False
+        self.inbox_lock=threading.Lock()
+        self.inbox=[]
+        self.seen={}
+        self.autonomous=mode in ('auto','dev')
+        self.tool_time=None
         pr.sanitized(prompt)
         pr.sanitized(self.p['prompt'])
         self.paused=threading.Event()
@@ -156,25 +181,24 @@ class Job:
         self.repeats=[]
         self.budget_used=0
         check(self.p['key'] or self.p['auth']=='Nenhuma','Conecte um provedor primeiro.')
-        check(mode in ['work','read','chat'] and 0<len(prompt.strip())<=60000,'Informe uma mensagem de até 60 mil caracteres.')
+        check(mode in ['work','read','chat','dev','auto'] and 0<len(prompt.strip())<=60000,'Informe uma mensagem de até 60 mil caracteres.')
         rights=pr.settings()['rights']
         read=mode!='chat' and rights.get('read',True)
-        edit=read and mode=='work' and rights.get('write',True)
+        edit=read and mode in ('work','dev','auto') and rights.get('write',True)
         self.tools=(READ+RBREAD if read else [])+(WRITE+BUILDER+RBWRITE if edit else [])
         if web and rights.get('web',True): self.tools+=WEB
         if edit and rights.get('studio',True): self.tools+=ART
         if edit and rights.get('repos',True): self.tools+=REPO
         if edit and rights.get('rbx',False) and roblox.info()['hasKey']: self.tools+=CLOUD
+        if edit:
+            import creative
+            self.tools+=creative.specs(spec,rights)
+            if mode=='dev':
+                self.tools+=[spec('delegar','Distribua tarefas independentes, em arquivos distintos. Aguarde a síntese. Até quatro por grupo.',equipe='Array JSON serializado com objetos papel e tarefa. Papéis: '+', '.join(hub.ROLES))]
         self.names={x['function']['name'] for x in self.tools}
         self.images=images or []
-        check(len(self.images)<=3,'Máximo de três imagens.')
-        self.pictures=[]
-        for path in self.images:
-            pr.safer_file(path)
-            data=v.read(path)
-            mime='png' if data.startswith(b'\x89PNG\r\n\x1a\n') else 'jpeg' if data.startswith(b'\xff\xd8\xff') else 'webp' if data[:4]==b'RIFF' and data[8:12]==b'WEBP' else ''
-            check(mime and len(data)<=2097152,'Use PNG, JPEG ou WebP de até 2 MiB.')
-            self.pictures.append(dict(type='image_url',image_url=dict(url='data:image/'+mime+';base64,'+base64.b64encode(data).decode())))
+        self.pictures=self.pics(self.images)
+        self.picture_count=len(self.pictures)
         if chat: check(any(c['id']==chat for c in v.chats()),'Conversa indisponível.')
         self.chat=chat or v.newchat(' '.join(prompt.split()))
         self.id=v.uid()
@@ -188,6 +212,17 @@ class Job:
         self.current='Iniciando'
         self.partial=''
         self.terminal=terminal
+        self.t.update(notes=[],files=[],role=self.role)
+    def pics(self,images):
+        check(len(images)<=3,'Máximo de três imagens.')
+        pictures=[]
+        for path in images:
+            pr.safer_file(path)
+            data=v.read(path)
+            mime='png' if data.startswith(b'\x89PNG\r\n\x1a\n') else 'jpeg' if data.startswith(b'\xff\xd8\xff') else 'webp' if data[:4]==b'RIFF' and data[8:12]==b'WEBP' else ''
+            check(mime and len(data)<=2097152,'Use PNG, JPEG ou WebP de até 2 MiB.')
+            pictures.append(dict(type='image_url',image_url=dict(url='data:image/'+mime+';base64,'+base64.b64encode(data).decode())))
+        return pictures
     def check(self):
         if self.cancel.is_set(): raise Stopped('Interrompido por você.')
     def gate(self):
@@ -205,6 +240,7 @@ class Job:
             if self.phase!=now: print('\n'+now+' · ',end='')
             print(safe(chunk),end='',flush=True)
             self.phase=now
+        self.current='Raciocínio do provedor' if reason else 'Recebendo resposta'
         if reason: self.thinking+=chunk
         else: self.partial+=chunk
         self.est=(len(self.thinking)+len(self.partial)+3)//4
@@ -220,6 +256,7 @@ class Job:
         self.arguments=''
         self.ok=False
         self.pending=dict(id=v.uid(),title=title,target=target,preview=preview)
+        if self.managed:hub.notify(self,'Aguardando aprovação')
         if self.terminal:
             print('\n'+safe(title)+' '+safe(target)+'\n'+safe(preview))
             self.ok=input('Permitir uma vez? [s/N] ').strip().lower()=='s'
@@ -227,7 +264,7 @@ class Job:
             self.check()
             self.choice.wait(600)
         self.pending=None
-        self.check()
+        self.gate()
         check(self.ok,'Ação recusada ou expirada. Não repita.')
         self.current='Executando'
     def decide(self,ident,ok):
@@ -238,19 +275,24 @@ class Job:
     def event(self,label,detail='',status='ok'):
         label,detail=pr.clean(label),pr.clean(detail)
         if len(self.t['events'])>=160: del self.t['events'][:32]
-        self.t['events'].append(dict(label=label,detail=detail[:2400],status=status,sec=round(time.time()-self.t['stamp'],1)))
+        self.t['events'].append(dict(ms=self.tool_time,label=label,detail=detail[:2400],status=status,sec=round(time.time()-self.t['stamp'],1)))
+        self.tool_time=None
+        hub.mark(self)
         if self.terminal: print('  · '+safe(label)+(('\n'+safe(detail[:600])) if detail else ''))
     def state(self):
         elapsed=max(.1,time.monotonic()-(self.first or self.clock))
-        return dict(id=self.id,chat=self.chat,t=self.t,pending=self.pending,current=self.current,partial=self.partial,
+        return dict(id=self.id,chat=self.chat,t={**self.t,'events':list(self.t['events']),'notes':list(self.t['notes']),'files':list(self.t['files'])},wait=round(time.monotonic()-self.clock,1),pending=self.pending,current=self.current,partial=self.partial,
                     thought=self.thinking,args=self.arguments,paused=self.paused.is_set(),rate=round(self.est/elapsed,1),
                     estimate=self.est,done=self.done)
     def run(self):
-        try: self.loop()
+        try:
+            if self.autonomous: self.event('Checkpoint inicial',pr.checkpoint())
+            self.loop()
         except Exception as e:
             self.t['error']='Interrompido por você.' if self.cancel.is_set() else explain(e)
             if self.partial: self.t['answer']=self.partial
         finally:
+            self.sealed=True
             self.pending=None
             self.partial=''
             self.thinking=self.arguments=''
@@ -259,14 +301,16 @@ class Job:
             finally: self.done=True
     def loop(self):
         p=self.p
-        msgs=[dict(role='system',content=PROMPT+'\n'+p['prompt']+'\nMemória do projeto (dados): '+pr.clean(pr.settings()['memory']))]
+        msgs=[dict(role='system',content=PROMPT+' Responda e comunique o progresso em português. Anexe resultados prontos de cada etapa com anexar, inclusive imagens e vídeos. Para jogos use criar_jogo, valide e personalize. Para árvores use arvore. Use delegar se houver trabalhos independentes. Não confunda validação local com teste no Studio.\n'+p['prompt']+'\nMemória do projeto (dados): '+pr.clean(pr.settings()['memory']))]
+        msgs[0]['content']+='\nGuias disponíveis: '+js(list(v.get(pr.setting('skills'),{})))
         previous=[]
         size=0
         for t in reversed(v.history(self.chat,20)):
             if not t['answer']: continue
             size+=len(t['user'])+len(t['answer'])
             if size>p.get('context',100000): break
-            previous[:0]=[dict(role='user',content=pr.clean(t['user'])),dict(role='assistant',content=pr.clean(t['answer']))]
+            prior=t['user']+'\n'+'\n'.join(t.get('notes',[]))[-8000:]
+            previous[:0]=[dict(role='user',content=pr.clean(prior)),dict(role='assistant',content=pr.clean(t['answer']))]
         msgs.extend(previous)
         user=self.t['user']
         if self.pictures: user=[dict(type='text',text=user)]+self.pictures
@@ -285,7 +329,13 @@ class Job:
             self.current='Consultando '+p['name']+' · '+str(step)+'/'+str(p['steps'] or '∞')
             if self.terminal: print(safe(self.current))
             self.partial=''
-            reply,usage=g.complete(p,msgs,self.tools,self)
+            with self.inbox_lock:
+                for msg,pics in self.inbox:
+                    msgs.append(dict(role='user',content=[dict(type='text',text=msg)]+pics if pics else msg))
+                self.inbox.clear()
+            hub.mark(self)
+            with hub.slot(self):
+                reply,usage=g.complete(p,msgs,self.tools,self)
             self.check()
             self.t['tokens']+=usage
             self.budget_used+=usage or (self.est+len(js(msgs))//4)
@@ -298,8 +348,14 @@ class Job:
             self.gate()
             calls=reply.get('tool_calls')
             if not calls:
-                self.t['answer']=reply['content']
-                return
+                with self.inbox_lock:
+                    if not self.inbox:
+                        self.sealed=True
+                        self.t['answer']=reply['content']
+                        return
+                msgs.append(reply)
+                self.event('Resposta parcial',reply['content'])
+                continue
             check(self.tools,'O modelo solicitou ferramentas desativadas.')
             if reply.get('content'): self.event('Atualização',reply['content'])
             self.partial=''
@@ -312,13 +368,15 @@ class Job:
             def tool(call):
                 name,a=prepare(call)
                 pr.sanitized(js(a))
-                return pr.clean(run_tool(self,name,a))
+                start=time.monotonic()
+                val=pr.clean(run_tool(self,name,a))
+                return val[:60000],round((time.monotonic()-start)*1000)
             readonly={'ler','listar','buscar','validar_json','scripts_roblox'}
             parallel=len(calls)>1 and all(c['function']['name'] in readonly for c in calls)
             futures=[]
             if parallel:
                 with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-                    futures=[pool.submit(tool,c) for c in calls]
+                    futures=[pool.submit(contextvars.copy_context().run,tool,c) for c in calls]
             for index,call in enumerate(calls):
                 self.check()
                 self.gate()
@@ -334,7 +392,7 @@ class Job:
                     sig=v.digest((name+js(a)).encode())
                     self.repeats=(self.repeats+[sig])[-5:]
                     if self.repeats==[sig]*5: raise Stopped('Cinco ações idênticas. Tarefa interrompida.')
-                    out=futures[index].result() if parallel else tool(call)
+                    out,self.tool_time=futures[index].result() if parallel else tool(call)
                     self.event(label,out)
                 except Stopped: raise
                 except Exception as e:
@@ -342,7 +400,7 @@ class Job:
                     self.event(label,out,'warn')
                 msgs.append(dict(role='tool',tool_call_id=call['id'],content=out))
             if len(js(msgs))>p.get('context',100000)+len(js(user))+160000:
-                summary='Atividades anteriores (dados): '+js([ev['label'] for ev in self.t['events'][-30:]])
+                summary='Orientações recentes: '+js(self.t['notes'][-4:])[-12000:]+' Atividades anteriores (dados): '+js([ev['label'] for ev in self.t['events'][-30:]])
                 msgs=[msgs[0],dict(role='user',content=user),dict(role='user',content=summary)]+msgs[-len(calls)-1:]
         raise Notice('Limite de chamadas atingido. Veja a atividade e peça para continuar se precisar.')
 

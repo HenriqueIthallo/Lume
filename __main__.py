@@ -21,7 +21,9 @@ def install():
         os.chmod(f.name,0o700)
         os.replace(f.name,file)
     blob=APP.read_bytes()
-    releases.package_info(blob)
+    releases.audited(blob)
+    releases.check_runtime()
+    if len(sys.argv)>2:releases.track(sys.argv[2])
     if dest.is_file() and dest.read_bytes()!=blob:
         atomic(v.PRIVATE/'previous.pyz',dest.read_bytes())
     atomic(dest,blob)
@@ -30,19 +32,33 @@ def install():
     atomic(binary,(f'#!{shell}\n# Lume launcher\nexec {shlex.quote(sys.executable)} -I {shlex.quote(str(dest))} "$@"\n').encode())
     print('Lume instalado. Digite lume para abrir ou lume chat para o terminal.')
 
-job=None
+import queuehub as hub
 control=threading.RLock()
 token=secrets.token_urlsafe(32)
-def active(): return job and not job.done
 def status():
-    return dict(**g.public(),**pr.settings(),version=releases.VERSION,quota=rate.meter() if rate.matches(g.config()) else None,chats=v.chats(),running=job.chat if active() else '')
+    active=hub.running(pr.current())
+    return dict(**g.public(),**pr.settings(),version=releases.VERSION,quota=rate.meter(g.config()),chats=v.chats(),running=active[0].chat if active else '',roles=hub.ROLES)
 def api(op,x):
-    global job
     path=x.get('path','')
     chat=x.get('chat','')
     if op=='status': return status()
-    if op=='poll': return dict(**job.state(),quota=rate.meter() if rate.matches(job.p) else None) if job else {}
-    if op=='quota': return rate.meter() if rate.matches(g.config()) else None
+    if op=='poll':
+        job=hub.current(chat)
+        return dict(**job.state(),quota=rate.meter(job.p)) if job else {}
+    if op=='quota': return rate.meter(g.config())
+    if op=='dashboard':return hub.dashboard()
+    if op=='options':return hub.settings(x)
+    if op=='attachment':return hub.attachment(x)
+    if op in ('stop','decide','pause','steer'):return hub.act(hub.find(x['id']),op,x)
+    if op=='resume':return hub.resume(x['id'])
+    if op=='start':
+        check(not chat or not hub.current(chat),'A conversa já tem uma tarefa.')
+        return hub.launch(agent.Job(chat,x['prompt'],x['mode'],x.get('web') is True,x.get('images')))
+    if op in ('restore','preferences','configure','importzip','cloud'):
+        check(not hub.running(pr.current()),'Aguarde as tarefas deste projeto ou interrompa-as.')
+    if op in ('save','remove'):
+        check(not any(j.p['name']==x['name'] for j in hub.running()),'Perfil em uso por um agente.')
+    if op=='forget':check(not hub.current(chat),'Conversa em andamento.')
     if op=='turns': return v.history(chat,300)
     if op=='models': return g.models(g.profile(x))
     if op=='files':
@@ -52,20 +68,8 @@ def api(op,x):
         a=v.read(path)
         check(len(a)<=512000,'Use o download para arquivos acima de 512 kB.')
         return dict(text=agent.as_text(a),hash=v.digest(a))
+    if op in ('generate','headless','repo','mesh','inspect3d','makegame','validate_game','rehearse','probe'):return extension.response(op,x)
     with control:
-        if op in ('stop','decide','pause'):
-            check(active() and job.id==x['id'],'Tarefa já encerrada.')
-            if op=='stop': job.stop()
-            elif op=='pause':
-                if x.get('paused'): job.paused.set()
-                else: job.paused.clear()
-            else: job.decide(x['request'],x['ok'])
-            return {}
-        check(not active(),'Aguarde ou interrompa a tarefa atual.')
-        if op=='start':
-            job=agent.Job(chat,x['prompt'],x['mode'],x.get('web') is True,x.get('images'))
-            threading.Thread(target=job.run,daemon=True).start()
-            return dict(chat=job.chat,id=job.id)
         if op=='save':
             g.profile(x,True)
             return status()
@@ -78,11 +82,11 @@ def api(op,x):
         if op in ('forget','rename'): check(any(c['id']==chat for c in v.chats()))
         if op=='switch':
             pr.select(x['name'],x.get('create') is True)
-            job=None
             return status()
         if op=='forget':
             v.forget(chat)
-            if job and job.chat==chat: job=None
+            v.sql('DELETE FROM attachments WHERE chat=?',chat)
+            v.sql('DELETE FROM tasks WHERE chat=?',chat)
         elif op=='rename':
             check(x['title'].strip())
             v.sql('UPDATE chats SET title=? WHERE id=?',x['title'].strip()[:80],chat)
@@ -108,7 +112,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('X-Content-Type-Options','nosniff')
         self.send_header('Referrer-Policy','no-referrer')
         self.send_header('Cross-Origin-Resource-Policy','same-origin')
-        self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; object-src 'none'")
+        self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; object-src 'none'")
         if typ=='application/octet-stream': self.send_header('Content-Disposition','attachment')
         self.end_headers()
         self.wfile.write(data)
@@ -127,8 +131,8 @@ class Handler(BaseHTTPRequestHandler):
             obj=json.loads(self.rfile.read(n))
             op=self.path[5:]
             if op=='stream':
-                target=job
-                check(target and obj.get('id')==target.id)
+                target=hub.find(obj.get('id'))
+                check(self.headers.get('X-Lume-Project')==base64.b64encode(target.project.encode()).decode())
                 try: extension.stream(self,target)
                 except (OSError,TimeoutError): pass
                 return
@@ -136,7 +140,16 @@ class Handler(BaseHTTPRequestHandler):
                 scope=self.headers.get('X-Lume-Project')
                 if scope and op not in ('status','quota'):
                     check(scope==base64.b64encode(pr.current().encode()).decode(),'Projeto alterado em outra aba. Recarregue.')
-                r=api(op,obj)
+                if op in ('generate','headless','models','repo','mesh','inspect3d','cloud','makegame','validate_game','rehearse','probe'):
+                    scopefd=os.dup(v.rootfd())
+                    scopeproject=pr.current()
+                else:
+                    scopefd=None
+                    r=api(op,obj)
+            if scopefd is not None:
+                with v.scope(scopeproject,scopefd):
+                    try:r=api(op,obj)
+                    finally:os.close(scopefd)
             data=r if isinstance(r,bytes) else js(r).encode()
         except Exception as e:
             return self.respond(400,dict(error=agent.explain(e)))
@@ -147,6 +160,7 @@ def serve(auto):
     with zipfile.ZipFile(APP) as z:
         assets={'/':(z.read('index.html'),'text/html; charset=utf-8'),
                 '/extra.js':(z.read('extra.js'),'text/javascript; charset=utf-8'),
+                '/work.js':(z.read('work.js'),'text/javascript; charset=utf-8'),
                 '/ui.js':(z.read('ui.js'),'text/javascript; charset=utf-8'),
                 '/ui.css':(z.read('ui.css'),'text/css; charset=utf-8')}
     with ThreadingHTTPServer(('127.0.0.1',0),Handler) as srv:
@@ -157,9 +171,10 @@ def serve(auto):
         if auto and opener.is_file():
             try: subprocess.Popen([str(opener),link],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
             except OSError: pass
+        threading.Thread(target=hub.notifier,daemon=True).start()
         try: srv.serve_forever()
         finally:
-            if active(): job.stop()
+            hub.shutdown()
 
 def terminal():
     print('Lume · /novo /arquivos /historico /abrir N /modo chat|read|work /web /sair')
@@ -183,7 +198,7 @@ def terminal():
                 for t in v.history(chat,5): print('›',agent.safe(t['user']),'\n',agent.safe(t['answer'] or t['error']))
             except (IndexError,ValueError): print('Número inválido.')
             continue
-        if s in ['/modo read','/modo chat','/modo work']: mode=s.split()[1]; continue
+        if s in ['/modo read','/modo chat','/modo work','/modo auto']: mode=s.split()[1]; continue
         if s=='/web': web=not web; continue
         try:
             j=agent.Job(chat,s,mode,web,terminal=True)
@@ -194,11 +209,17 @@ def terminal():
 def main():
     os.umask(0o077)
     cmd=sys.argv[1] if len(sys.argv)>1 else 'web'
-    if cmd=='instalar': return install()
+
     if cmd in ('--help','ajuda','-h'):
         with zipfile.ZipFile(APP) as z: print(z.read('LEIA-ME.md').decode())
         return
-    v.init()
+    if cmd=='agents' and (v.PRIVATE/'data.sqlite').is_file():
+        import sqlite3
+        v.db=sqlite3.connect('file:'+str(v.PRIVATE/'data.sqlite')+'?mode=ro',uri=True)
+        v.db.row_factory=sqlite3.Row
+        return hub.report()
+    v.PRIVATE.mkdir(exist_ok=True,mode=0o700)
+    check(not v.PRIVATE.is_symlink())
     with open(v.PRIVATE/'session.lock','a') as lock:
         try: fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except OSError as e:
@@ -207,6 +228,16 @@ def main():
                 try: fcntl.lockf(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
                 except OSError: raise Notice('Não foi possível reservar a sessão privada do Lume.')
             else: raise Notice('Lume já aberto. Use o link do outro terminal ou encerre com Ctrl+C.')
+        if cmd=='instalar':return install()
+        v.init()
+        hub.init()
+        if cmd=='agents':return hub.report()
+        if cmd=='resume':
+            print('Abra Tarefas para revisar e retomar as tarefas interrompidas.')
+            return serve(True)
+        if cmd in ('install','repair'):
+            import engines
+            return engines.cli(cmd,sys.argv[2:])
         if cmd in ('web','manual'): serve(cmd=='web')
         elif cmd=='chat': terminal()
         elif cmd=='chave':
@@ -215,8 +246,8 @@ def main():
             g.profile({**g.DEFAULT,'key':key},True)
             print('SandBase configurada na rota gratuita.')
         elif cmd=='limite':
-            meter=rate.meter()
-            print(f"SandBase · {meter['used']}/30 nos últimos 60 s · próxima chamada em {meter['wait']} s")
+            meter=rate.meter(g.config())
+            print(f"Perfil · {meter['used']}/{meter['cap']} nos últimos 60 s · próxima chamada em {meter['wait']} s")
         elif cmd=='modelos':
             for m in g.models(g.config()): print(agent.safe(m))
         elif cmd=='modelo' and len(sys.argv)==3:

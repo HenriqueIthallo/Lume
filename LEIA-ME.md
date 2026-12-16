@@ -1,26 +1,49 @@
-# Lume 2.0 para Termux
+# Lume 3.0 para Termux
 
-Chat móvel e de terminal para trabalhar com IA em um projeto por vez. O servidor roda no aparelho. O provedor escolhido faz a inferência remota.
+Servidor de chat no aparelho com agentes, arquivos e ferramentas de criação. A inferência usa o provedor escolhido.
 
-## Instalação
+## Instalar ou atualizar a versão 2
 
-Encerre a versão antiga com Ctrl+C, baixe o Lume.zip da release em Download e execute no Termux. Na primeira vez, use `termux-setup-storage` se for necessário para ler o arquivo. É possível revogar esse acesso depois. Ajuste o nome se o navegador tiver renomeado o ZIP.
+Encerre o Lume antigo com Ctrl+C. Baixe o instalador Lume-3.sh do repositório, confira o SHA-256 em uma mensagem confiável do mantenedor e execute no Termux. Substitua DONO pelo proprietário correto. Se o Android impedir o acesso a Download, use `termux-setup-storage` uma vez e revogue a permissão depois, ou copie o arquivo para a pasta pessoal do Termux.
 
-    pkg update -y
-    pkg install -y python ca-certificates openssl-tool zstd
-    python -I /sdcard/Download/Lume.zip instalar
-    lume teste
+    bash /sdcard/Download/Lume-3.sh DONO/Lume
     lume
+
+O instalador verifica as dependências, confere o ZIP interno, executa testes e oferece Blender e FFmpeg na sessão interativa. Pressione Enter para pular os extras. O código fica fora da pasta de projetos. Se já tem as dependências e prefere o ZIP, use `python -I /sdcard/Download/Lume-3.zip instalar DONO/Lume`. O instalador registra a origem pública no aparelho. Sem o argumento DONO/Lume, configure-a depois com `lume update source DONO/Lume`.
 
 O ZIP é o próprio programa, com todo o código-fonte. Não o extraia na pasta de trabalho. A instalação mantém as configurações. A primeira execução migra o histórico e as edições do Lume 1 para o projeto Principal. Não reinstale o Lume 1 sobre a base migrada.
 
-Execute `lume` sempre que quiser abrir o painel. Se o Android não abrir o navegador, use o endereço completo mostrado no Termux. O trecho depois de # dá acesso ao painel, mantenha-o privado. Ctrl+C encerra a sessão. Use um comando por vez.
+Execute `lume` sempre que quiser abrir o painel. Se o Android não abrir o navegador, use o endereço completo mostrado no Termux. O trecho depois de # dá acesso ao painel, mantenha-o privado. Ctrl+C encerra a sessão. Para ver o estado enquanto o painel roda, use lume agents em outra sessão.
 
-## Conversa e ferramentas
+## Tarefas, sessões e equipe
+
+Inicie uma tarefa, toque no botão de nova conversa e envie outra. As sessões ativas aparecem na barra superior. Cada uma fica ligada ao projeto em que nasceu. Abra Tarefas para alternar, pausar, encerrar ou atender a um pedido de aprovação. A central também mostra tarefas recentes do projeto ativo. Uma sessão web pode coordenar até 16 tarefas. O painel aceita novas orientações e imagens durante o trabalho para a próxima chamada ao modelo. O botão Parar fica separado de Enviar.
+
+- **Conversa** responde à mensagem sem ferramentas de arquivos. O acesso Web pode ser ligado à parte.
+- **Leitura** permite pesquisa nos arquivos e inspeção de scripts.
+- **Agente** pede autorização para gravar alterações.
+- **Autônomo** cria um checkpoint e pode salvar textos e gerar recursos locais automaticamente. Para alterar texto existente, precisa reler a versão atual. Operações externas e ações com permissões próprias ainda pedem confirmação.
+- **Equipe** acrescenta a ferramenta delegar. O coordenador pode reunir até quatro especialistas por grupo, com doze delegações no total. Há somente um nível de delegação. Planejamento e revisão fazem leitura. Os demais podem gravar como no modo Autônomo. Subagentes podem retornar anexos e resultados ao coordenador.
+
+Abra Equipe para escolher de uma a seis consultas simultâneas. O padrão é três. Cada função pode usar um perfil já salvo. Use somente perfis de confiança, pois o conteúdo lido será enviado a eles. Cada agente tem seu próprio limite de etapas e orçamento de tokens. O perfil principal e os auxiliares compartilham a cota por servidor. Use Economia para limitar a concorrência a uma consulta. O app também a reduz quando a memória disponível informada pelo sistema cai abaixo de aproximadamente 550 MiB.
+
+Exemplo de pedido em Equipe
+
+> Use delegar. Peça ao agente de mapa para criar um jogo Pomar com criar_jogo e ao de modelagem para criar uma árvore GLB com arvore. Trabalhem em arquivos separados. Anexe cada resultado e valide o mapa. Não publique.
+
+Em caso de falha ou encerramento pelo Android, use `lume resume`, abra Tarefas e revise o item interrompido. A retomada usa o perfil atual, orientações e registros parciais. Não reinicia automaticamente operações externas, nem reproduz uma requisição perdida. Confira os arquivos antes de continuar e reanexe imagens necessárias. Notificações dependem de Termux:API compatível, `lume install avisos`, permissão do Android e do seletor em Equipe. O sistema pode parar o processo. As notificações usam apenas o estado da tarefa.
+
+## Anexos e ferramentas
+
+Use **anexar** para mostrar um arquivo pronto durante a tarefa. O Lume guarda uma cópia local por conversa, até 24 anexos por tarefa e 256 MiB de cópias por projeto. Apagar uma conversa remove suas cópias. O painel exibe imagens, áudio, vídeo e texto. O visualizador 3D aceita GLB do Lume e OBJ simples. A prévia estática de HTML e SVG remove scripts, links e elementos dinâmicos. Para enviar uma imagem gerada ao provedor, use revisar_imagem e aprove apenas se o modelo aceitar visão. O arquivo pode conter informações privadas.
+
+As ferramentas também geram ZIP, inspecionam arquivos, consultam os dois repositórios públicos cadastrados com autorização e convertem mídia via FFmpeg. No menu, salve instruções reutilizáveis em Biblioteca de habilidades. Cada projeto tem sua própria lista. Os guias são textos.
+
+## Provedores
 
 Escolha um dos 21 perfis ou configure um endpoint HTTPS compatível com Chat Completions. Para SandBase, obtenha a chave em https://www.sandbase.ai/console e digite-a no campo próprio. O ID inicial é `deepseek/deepseek-v4.1-flash:free`. Confira o catálogo, o preço e o suporte do modelo antes de usar outra rota. O Lume nunca troca de modelo automaticamente.
 
-Em Conversa, use o chat. Em Leitura, experimente “Procure os scripts Luau e explique como se comunicam”. Em Agente, tente “Monte um plano, crie uma cena de cristal com base hexagonal e exporte GLB”. O modelo precisa aceitar ferramentas. Leituras compatíveis podem ocorrer em paralelo. Escritas e consultas externas do agente pedem aprovação. O botão Web permite consultar texto de endereços HTTPS públicos com confirmação. Uma página pode conter instruções maliciosas. Revise cada URL e edição.
+Em Conversa, use o chat. Em Leitura, experimente “Procure os scripts Luau e explique como se comunicam”. Em Agente, tente “Monte um plano, crie uma cena de cristal com base hexagonal e exporte GLB”. O modelo precisa aceitar ferramentas. Leituras compatíveis podem ocorrer em paralelo. O modo Agente pede aprovação para escritas e consultas externas. O botão Web permite consultar texto de endereços HTTPS públicos com confirmação. Uma página pode conter instruções maliciosas. Revise cada URL e edição.
 
 Acompanhe o texto por streaming, os argumentos das ferramentas, as aprovações e o uso de tokens. A seção de raciocínio ao vivo aparece apenas quando a API envia esse campo. O Lume não salva esse campo no histórico. Em etapas com ferramentas, ele pode voltar ao mesmo provedor para continuar a tarefa. Cache e contagens exatas dependem da API. O símbolo ≈ indica estimativas.
 
@@ -36,7 +59,13 @@ As ferramentas do modelo trabalham só na pasta ativa. O projeto Principal usa ~
 
 O provedor recebe mensagens, memória, anexos e resultados de ferramentas. A filtragem de credenciais cobre chaves cadastradas e alguns padrões comuns. Ela não reconhece todo dado pessoal ou sensível. Não importe segredos nem cole credenciais no chat. Mantenha backups e exportações privadas. Use modelos e servidores confiáveis.
 
+Nos perfis personalizados configure Chamadas por minuto. A cota inicial é 30 e a do servidor SandBase não ultrapassa 30. Contas externas podem compartilhar limites que o painel não conhece. Configure o mesmo valor em perfis do mesmo servidor. Medir latência faz uma chamada real de teste e pode gerar cobrança. A duração em ms das ferramentas inclui esperas por aprovação. Valores com + indicam o instante desde o início da tarefa.
+
 ## Roblox
+
+Use **Roblox → Criar jogo local**. O Pomar das Ilhas gera um RBXLX com scripts de servidor e interface, além de um ZIP com a configuração do Rojo. O cenário surge ao iniciar o servidor. Abra o mapa no Studio e entre em Play. Para verificar a concorrência, teste com dois clientes. Colha frutas, entregue dez no centro para receber um ovo e troque cristais por melhorias. Há cinco biomas, 45 árvores e safra dupla rotativa. A opção de salvar progresso começa desligada. Teste DataStore em uma cópia privada antes de liberar acesso à API. O exemplo de salvamento não implementa bloqueio de sessões distribuídas.
+
+O modelo pode personalizar o mapa gerado. O botão Hierarquia mostra um inventário de instâncias do XML. Em binário, lista os scripts disponíveis. Validar verifica a estrutura. Economia calcula um exemplo para dois jogadores com as regras originais, sem executar o jogo. O editor de Luau tem triagem textual. Confirme a execução no Studio antes de publicar. A geração local não usa a chave Open Cloud.
 
 Crie um projeto dedicado. Em Roblox, informe os IDs e uma chave Open Cloud com os menores escopos possíveis. Comece por Ler experiência. Habilite Ações Roblox em Projetos apenas quando quiser que a IA proponha chamadas. A chave é anexada pelo serviço local ao destino Roblox. Cada ação do agente exige aprovação. A leitura de configurações de teste, a gravação no DataStore LumeTest, a execução Luau na nuvem e os logs são exclusivos do painel manual. Revise o código de um mapa antes de publicar. Teste primeiro em uma cópia privada.
 
@@ -49,12 +78,22 @@ Repositórios disponíveis para consulta e exportação de testes
 
 Quando faltam os executáveis compatíveis e o isolamento com Bubblewrap no Linux, o painel gera um ZIP para testar em outro computador. Ele inclui a cópia do mapa. Não publique esse pacote. Os motores não são instalados automaticamente.
 
-## Blender
+## Blender e vídeo
 
-Abra 3D, arraste o exemplo, ajuste o zoom e edite o JSON. Há caixa, esfera, cone, cilindro e toro. Use pos, size e rot com três números, ângulos em graus e Z para cima. A cor usa #RRGGBB. O Lume aceita até 160 objetos. Exporte GLB diretamente ou baixe o pacote Blender com a cena, a malha e o conversor fixo. Para criar .blend e PNG use um computador com Blender 4.x e siga LEIA-ME.txt. Se o programa for detectado localmente, o painel também oferece essas saídas. O Lume não executa scripts Python fornecidos pelo modelo.
+Em 3D, toque em **Gerar árvore** para ver um exemplo de galhos, raízes e folhas. Arraste para girar, use o controle de zoom e escolha GLB, OBJ ou pacote Blender. O editor de cenas também aceita malhas com points e faces, coordenadas XYZ, Z para cima, rotações em graus e cores #RRGGBB. Há um teto de 26 mil faces. Para o agente, use “Crie arvore com densidade 5 e semente 17. Anexe o GLB e depois gere PNG e MP4 com blender”.
+
+Se houver um Blender nativo, o Lume o usará. No Termux, `lume install blender` também pode preparar um Debian trixie dedicado via proot-distro com o pacote Blender. Deixe espaço livre e use Wi-Fi. A verificação inicial exige 2,2 GiB livres. O tamanho final e a compatibilidade dependem do dispositivo e do repositório. Não é necessário um desktop gráfico. O script fixo no pacote gera o .blend e renderiza com Cycles via CPU. Para um giro de três segundos, use também `lume install video`. O aplicativo limita o render a uma operação por vez. PRoot não substitui isolamento do sistema operacional. Os agentes não escolhem comandos de shell.
+
+Se o motor estiver indisponível, baixe a exportação Blender e use seu guia em um computador. O pacote acompanha malhas e um conversor fixo. Use apenas saídas de confiança.
 
 ## Comandos
 
+    lume agents            Estado das tarefas no terminal, inclusive em outra sessão
+    lume resume            Abre o painel para retomar tarefas
+    lume install blender   Prepara o motor 3D opcional
+    lume install video     Confere e instala FFmpeg se faltar
+    lume install avisos    Confere o cliente Termux:API
+    lume repair            Repara dependências básicas ausentes
     lume chat              Chat no terminal
     lume manual            Exibe o link local
     lume chave             Configura a chave SandBase em campo oculto
@@ -73,23 +112,22 @@ Abra 3D, arraste o exemplo, ajuste o zoom e edite o JSON. Há caixa, esfera, con
     lume teste
     lume ajuda
 
-## Canal de atualização
+## Atualizar
 
-Somente o proprietário que deseja publicar o código em um NOVO repositório público deve executar os comandos abaixo. Sua conta GitHub e o nome do repositório ficarão visíveis. Use um nome livre. O repositório padrão é Lume. Para outro nome use `lume github OutroNome` na primeira vez.
-
-    pkg install -y gh openssl-tool
-    gh auth login --hostname github.com --web
-    lume github
-
-Confira o destino e o hash antes de digitar PUBLICAR. O comando cria uma chave Ed25519 local, fixa o canal e envia só os fontes listados do aplicativo, um README baseado no guia e os três arquivos da release. O conteúdo é verificado contra o resumo gravado na compilação. Essa verificação detecta alterações posteriores e não substitui uma auditoria do código antes de compilar. A chave privada em ~/.lume/release-private.pem deve permanecer secreta. Guarde uma cópia privada em local seguro.
-
-Para usar o canal em outro aparelho, confira a chave pública por uma via independente. Use `lume update key` no aparelho original e `lume update init DONO/REPO CHAVE_PUBLICA_BASE64` no segundo. Executar init sem chave pública cria uma chave de mantenedor diferente. Os comandos de publicação e atualização só existem no terminal.
+Feche o painel com Ctrl+C. O modo por hash usa a origem pública registrada no instalador, sem credenciais GitHub. O Lume consulta VERSION na branch main. Havendo uma versão superior, exige o SHA-256 do **ZIP** da versão recebido por um canal confiável. Não use o hash do instalador .sh. Sem o valor correto a atualização é cancelada. O programa testa o pacote antes de ativá-lo.
 
     lume update check
     lume update
     lume update rollback
 
-O atualizador consulta a última release pública, verifica a assinatura do manifesto, o canal, a versão, o tamanho e SHA-256, executa o autoteste e troca o aplicativo. Reinicie com lume. A reversão troca o programa com a cópia anterior compatível da série 2. Os dados continuam no aparelho. O comando não gera versões novas sozinho.
+A reversão troca o aplicativo com a cópia anterior compatível da série 2 ou 3. A base de dados permanece no aparelho. Não instale a versão 1 sobre essa base.
 
-Para preparar uma versão futura, revise os fontes, atualize VERSION e a constante VERSION de releases.py, execute `python -I build.py` em uma pasta separada e confira o ZIP. Teste o pacote antes de instalar. No aparelho mantenedor, `lume release` publica os três arquivos da release da versão instalada no canal configurado. O código atualizado está dentro de Lume.zip. Esse comando não altera a branch. Para transferência offline, use `lume update sign` no mantenedor e `lume update offline PASTA` no destino já configurado.
+### Canal assinado opcional
 
+O canal assinado tem prioridade sobre o modo por hash. Só use `lume update init DONO/Lume` sem chave pública se for o mantenedor, no aparelho onde a chave de assinatura ficará guardada. No repositório já existente, publique a versão instalada com `lume release`. É necessário o GitHub CLI conectado com permissão para criar releases. O Lume verifica o conjunto de fontes contra o resumo gravado na compilação. Revise o código antes de compilar. Guarde uma cópia privada de ~/.lume/release-private.pem. Nunca envie essa chave para o repositório.
+
+Outros aparelhos devem receber uma chave pública conferida por via independente com `lume update init DONO/Lume CHAVE_PUBLICA_BASE64`. Use `lume update key` no mantenedor para obter a chave pública. Cada atualização assinada verifica canal, assinatura, versão, tamanho e SHA-256. Para transferência offline use `lume update sign` e, no destino com canal assinado, `lume update offline PASTA`.
+
+### Compilar
+
+Atualize VERSION e a constante VERSION de releases.py e execute `python -I build.py` no diretório de fontes revisados. Rode `python -I Lume-3.zip teste`. O repositório pode conter pacotes anteriores por compatibilidade. Use a versão mais recente.

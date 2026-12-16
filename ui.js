@@ -23,7 +23,9 @@ function toast(msg){
 function err(e){toast(e.message||String(e))}
 window.addEventListener('unhandledrejection',e=>{e.preventDefault();err(e.reason)});
 async function call(action,data={},binary=false){
+ const scope=S?.project;
  const r=await fetch('/api/'+action,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+secret,'X-Lume-Project':S?btoa(unescape(encodeURIComponent(S.project))):''},body:JSON.stringify(data)});
+ if(scope&&scope!==S?.project&&!['switch','status'].includes(action))throw new Error('O projeto mudou.');
  if(r.ok&&binary)return r.blob();
  const obj=await r.json();
  if(!r.ok)throw new Error(obj.error);
@@ -50,7 +52,7 @@ function meter(q){
  $('meter').hidden=!q;
  $('meter').textContent=q?q.used+'/'+q.cap+' por min':'';
 }
-$('meter').onclick=async()=>{let q=await call('quota');meter(q);if(q)toast('SandBase · '+q.used+' de 30 chamadas locais nos últimos 60 s. '+(q.wait?'Próxima em '+q.wait+' s.':'Disponível.'))};
+$('meter').onclick=async()=>{let q=await call('quota');meter(q);if(q)toast('Cota · '+q.used+' de '+q.cap+' chamadas locais nos últimos 60 s. '+(q.wait?'Próxima em '+q.wait+' s.':'Disponível.'))};
 setInterval(async()=>{if(!busy&&S&&S.quota&&!document.hidden)try{meter(await call('quota'))}catch{}},5000);
 function sync(s){
  meter(s.quota);
@@ -73,10 +75,12 @@ function settings(name=S.active){
  ${sand?`<div class="row">${btn('free','Flash grátis',p.model===S.models[0]?'primary':'secondary')}${btn('latest','1214 · pago',p.model===S.models[1]?'primary':'secondary')}</div>`:''}
  ${field('mid','ID do modelo',p.model,'text','list="catalog" placeholder="Digite ou consulte a lista"')}<datalist id="catalog">${opts(sand?S.models:[])}</datalist>
  <div id="bill" class="hint"></div><div class="row">${btn('load','Consultar modelos','secondary','list')}${btn('save','Salvar e usar','primary')}</div><div id="found"></div>
+ ${name===S.active&&p.ready?btn('probe','Medir latência do perfil salvo'):''}
  <details><summary>Ajustes avançados</summary>
  <label class="field">Autenticação<select id="auth">${opts(['Bearer','api-key','x-api-key','Nenhuma'],p.auth)}</select></label>
  <div class="row">${field('limit','Tokens de saída',p.limit,'number')}${field('steps','Chamadas por vez',p.steps,'number')}</div>
  <div class="hint">0 chamadas permite continuar até a conclusão ou interrupção. A SandBase permanece limitada a 30/min. Um limite alto pode gerar custos.</div>
+ ${field('rpm','Chamadas por minuto · limite compartilhado pelo servidor',p.rpm??30,'number')}
  ${field('context','Histórico em caracteres',p.context??100000,'number')}
  ${field('budget','Orçamento de tokens por tarefa · 0 desativa',p.budget??0,'number')}
  ${tick('showReason','Mostrar raciocínio fornecido pela API',p.showReason!==false)}
@@ -86,6 +90,7 @@ function settings(name=S.active){
  <label class="field">Instruções pessoais<textarea id="instructions" maxlength="4000" placeholder="Como a IA deve trabalhar?">${esc(p.prompt)}</textarea></label>
  </details><p class="small">A conversa recente e o conteúdo lido pela IA vão ao provedor selecionado. A cobrança depende do modelo e do número de chamadas. Não há troca automática.</p>
  ${Object.hasOwn(S.profiles,name)?btn('remove','Remover perfil e chave','danger'):''}`,'settings');
+ if($('probe'))$('probe').onclick=async()=>{if(confirm('Enviar um teste de até 512 tokens ao perfil salvo? Pode haver cobrança.')){const r=await call('probe');toast('Resposta em '+r.tempo+' s · primeiro token '+(r.primeiro??'–')+' s')}};
  $('provider').onchange=e=>settings(e.target.value);
  function bill(){
    const m=$('mid').value;
@@ -94,7 +99,7 @@ function settings(name=S.active){
  }
  bill();$('mid').oninput=bill;
  if(sand){$('free').onclick=()=>{$('mid').value=S.models[0];bill()};$('latest').onclick=()=>{$('mid').value=S.models[1];bill()}}
- const values=()=>({name:custom?$('prof').value:name,base:$('base').value,key:$('key').value,auth:$('auth').value,model:$('mid').value,limit:+$('limit').value,steps:+$('steps').value,context:+$('context').value,budget:+$('budget').value,showReason:$('showReason').checked,reportUsage:$('reportUsage').checked,temp:$('temp').value,stream:$('stream').checked,legacy:$('legacy').checked,prompt:$('instructions').value});
+ const values=()=>({name:custom?$('prof').value:name,base:$('base').value,key:$('key').value,auth:$('auth').value,model:$('mid').value,limit:+$('limit').value,steps:+$('steps').value,rpm:+$('rpm').value,context:+$('context').value,budget:+$('budget').value,showReason:$('showReason').checked,reportUsage:$('reportUsage').checked,temp:$('temp').value,stream:$('stream').checked,legacy:$('legacy').checked,prompt:$('instructions').value});
  $('save').onclick=async()=>{
    const d=values();
    if((!$('steps').value||!Number.isSafeInteger(d.steps)||d.steps<0))return toast('Use um inteiro ou 0 para modo contínuo.');
@@ -120,14 +125,15 @@ function settings(name=S.active){
 $('model').onclick=$('connect').onclick=()=>settings();
 function security(){
  openPanel('Limites da sandbox',`<h3>Uma pasta para os projetos</h3><p>O agente usa apenas arquivos em <code>~/Lume</code>. Só o projeto ativo fica disponível em cada conversa. Links e arquivos ocultos ficam de fora.</p>
- <h3>Você escolhe o acesso</h3><p><b>Conversa</b> não lê arquivos por conta própria. <b>Leitura</b> permite buscar, ler e validar JSON. <b>Agente</b> também propõe edições. Você revisa cada gravação.</p>
+ <h3>Você escolhe o acesso</h3><p><b>Conversa</b> não lê arquivos por conta própria. <b>Leitura</b> permite buscar, ler e validar JSON. <b>Agente</b> também propõe edições. Nos modos Autônomo e Equipe, textos e recursos gerados podem ser gravados sem nova pergunta após o checkpoint inicial. Ações externas ainda exigem aprovação.</p>
  <h3>Internet sob aprovação</h3><p>Web permite abrir URLs HTTPS públicas após sua confirmação. O chat sempre envia suas mensagens, imagens selecionadas e resultados das ferramentas ao provedor. Remova segredos antes de importar.</p>
  <h3>Limite do isolamento</h3><p>O Lume controla as ferramentas da IA. Sem shell livre. Motores opcionais usam ações predefinidas. Outros processos do mesmo Termux podem ter acesso aos seus dados. Não compartilhe o link de acesso.</p>`)
 }
 $('security').onclick=security;
 function menu(){
- openPanel('Lume 2.0',`${nav('projects','folder','Projetos e permissões')}${nav('games','roblox','Roblox e repositórios')}${nav('art','box','Blender e GLB')}${nav('snaps','retry','Checkpoints')}${nav('newchat','compose','Nova conversa')}${nav('explore','folder','Arquivos do projeto')}${nav('providers','key','Provedores e modelos')}${nav('log','pulse','Atividade e uso')}${nav('dark','moon','Alternar tema')}${nav('limits','shield','Como funciona a sandbox')}<hr>
+ openPanel('Lume 3.0',`${nav('boardMenu','pulse','Tarefas e sessões')}${nav('teamMenu','spark','Equipe e notificações')}${nav('skillsMenu','list','Biblioteca de habilidades')}${nav('projects','folder','Projetos e permissões')}${nav('games','roblox','Roblox e repositórios')}${nav('art','box','Blender e GLB')}${nav('snaps','retry','Checkpoints')}${nav('newchat','compose','Nova conversa')}${nav('explore','folder','Arquivos do projeto')}${nav('providers','key','Provedores e modelos')}${nav('log','pulse','Atividade e uso')}${nav('dark','moon','Alternar tema')}${nav('limits','shield','Como funciona a sandbox')}<hr>
  <h3>Conversas</h3><input id="search" type="search" placeholder="Buscar conversas"><div id="history"></div>`,'menu');
+ $('boardMenu').onclick=board;$('teamMenu').onclick=teamPanel;$('skillsMenu').onclick=skillsPanel;
  $('projects').onclick=projectsPanel;$('games').onclick=robloxPanel;$('art').onclick=scenePanel;$('snaps').onclick=snapPanel;$('newchat').onclick=newChat;$('explore').onclick=files;$('providers').onclick=()=>settings();$('log').onclick=activity;$('limits').onclick=security;
  $('dark').onclick=()=>{const d=!document.documentElement.classList.contains('dark');theme(d);localStorage.setItem('theme',d?'dark':'light')};
  const list=()=>{
@@ -206,7 +212,7 @@ function paintImages(){
  [...$('attachments').children].forEach((e,i)=>e.onclick=()=>{images.splice(i,1);paintImages()})
 }
 function eventHTML(a,expanded=false){
- return a.map(e=>`<details ${expanded||e.label==='plano'?'open':''}><summary class="${e.status==='warn'?'error':''}">${e.status==='warn'?'!':'✓'} ${esc(e.label)} <small>· ${esc(e.sec)} s</small></summary><pre>${esc(e.detail)}</pre></details>`).join('')
+ return a.map(e=>`<details ${expanded||e.label==='plano'?'open':''}><summary class="${e.status==='warn'?'error':''}">${e.status==='warn'?'!':'✓'} ${esc(e.label)} <small>· ${e.ms!=null?esc(e.ms)+' ms':'+'+esc(e.sec)+' s'}</small></summary><pre>${esc(e.detail)}</pre></details>`).join('')
 }
 function activity(){
  const a=current?[...turns,current.t]:turns;
@@ -226,8 +232,8 @@ function format(text){
 }
 function turnHTML(t,i,live=false){
  return `<article class="turn"><div class="user">${esc(t.user)}${t.images.length?`<div class="small">${t.images.map(esc).join(' · ')}</div>`:''}</div>
- <div class="who">${ico('spark',18)}Lume <span class="small">· ${esc(friendly(t.model))}</span></div>
- ${eventHTML(t.events)}<div class="answer">${format(t.answer)}</div>
+ <div class="who">${ico('spark',18)}Lume · ${esc(t.role||'Agente')} <span class="small">· ${esc(friendly(t.model))}</span></div>
+ ${eventHTML(t.events)}${(t.notes||[]).map(n=>`<div class="user">${esc(n)}</div>`).join('')}${fileCards(t)}<div class="answer">${format(t.answer)}</div>
  ${t.error?`<p class="error">${esc(t.error)}</p>`:''}
  ${live?'<div class="running"></div><details id="thinking" hidden><summary>Raciocínio do provedor</summary><pre id="thought"></pre></details><pre id="arguments" hidden></pre><div id="part" class="answer"></div><div id="pending"></div>':`<div class="tools"><button aria-label="Copiar resposta" data-copy="${i}">${ico('copy')}</button><button aria-label="Reutilizar mensagem" data-reuse="${i}">${ico('retry')}</button>${esc(t.duration)} s · ${t.requests??t.step} chamadas ${usageText(t)}</div>`}</article>`
 }
@@ -242,15 +248,15 @@ function bottom(){scrollbox.scrollTop=scrollbox.scrollHeight}
 function paint(){
  $('empty').hidden=!!turns.length||busy;
  $('thread').innerHTML=turns.map((t,i)=>turnHTML(t,i)).join('');
- $('live').replaceChildren();shown='';actionId='';bottom()
+ hydrate($('thread'));$('live').replaceChildren();shown='';actionId='';bottom()
 }
 function working(value){
- busy=value;$('livebar').hidden=!value;$('stats').textContent='Conectando…';$('send').classList.toggle('stop',value);$('send').innerHTML=ico(value?'stop':'up');$('send').setAttribute('aria-label',value?'Interromper':'Enviar')
+ busy=value;$('livebar').hidden=!value;$('stats').textContent='Conectando…';$('send').innerHTML=ico('up');$('prompt').placeholder=value?'Oriente o agente enquanto trabalha…':'Peça algo ao Lume…'
 }
 function renderJob(j){ meter(j.quota);
  const near=scrollbox.scrollHeight-scrollbox.scrollTop-scrollbox.clientHeight<110;
- let tag=j.id+'-'+j.t.events.length;
- if(tag!==shown){$('live').innerHTML=turnHTML(j.t,0,true);shown=tag;actionId=''}
+ let tag=[j.id,j.t.step,j.t.events.length,j.t.events.at(-1)?.sec,j.t.files?.length,j.t.notes?.length].join('-');
+ if(tag!==shown){$('live').innerHTML=turnHTML(j.t,0,true);shown=tag;actionId='';hydrate($('live'))}
  $('live').querySelector('.running').textContent=j.current;
  liveText(j);
  const p=j.pending;
@@ -264,46 +270,70 @@ function renderJob(j){ meter(j.quota);
  if(near)bottom();
  if(view==='activity'&&Date.now()-lastRender>2500){lastRender=Date.now();let pos=sheet.scrollTop;activity();sheet.scrollTop=pos}
 }
-async function poll(){
+let generation=0;
+async function poll(gen=generation){
  clearTimeout(jobTimer);
  try{
-  let j=await call('poll');
+  let j=await call('poll',{chat});
+  if(gen!==generation)return;
   if(!j.id||j.done){
-    turns=await call('turns',{chat});sync(await call('status'));current=null;working(false);paint();if(view==='activity')activity();return
+    const [a,s]=await Promise.all([call('turns',{chat}),call('status')]);
+    if(gen!==generation)return;
+    turns=a;sync(s);current=null;working(false);paint();refreshBoard();if(view==='activity')activity();return
   }
-  current=j;renderJob(j);await followStream(j);if(busy)jobTimer=setTimeout(poll,100)
- }catch(e){err(e);jobTimer=setTimeout(poll,3000)}
+  current=j;renderJob(j);await followStream(j,gen);
+ }catch(e){if(gen===generation&&e.name!=='AbortError')toast('Reconectando…')}
+ if(gen===generation&&busy)jobTimer=setTimeout(()=>poll(gen),450)
 }
 async function choose(id){
- if(busy)return toast('Termine a tarefa atual primeiro.');
- sheet.close();chat=id;turns=chat?await call('turns',{chat}):[];images=[];paintImages();$('prompt').value='';resize();paint()
+ const gen=++generation;
+ shown='';actionId='';
+ connection?.abort();clearTimeout(jobTimer);
+ if(sheet.open)sheet.close();
+ chat=id;current=null;working(false);turns=[];images=[];paintImages();$('prompt').value='';resize();paint();
+ if(id){
+   const [t,j]=await Promise.all([call('turns',{chat:id}),call('poll',{chat:id})]);
+   if(gen!==generation)return;
+   turns=t;working(!!j.id);paint();if(j.id){current=j;renderJob(j);poll(gen)}
+ }
+ refreshBoard()
 }
 function newChat(){choose('')}
 $('new').onclick=newChat;
 async function submit(){
- if(busy){if(current)await call('stop',{id:current.id});return}
  if(updating)return;
- if(!active().ready)return settings();
+ if(!active().ready&&!busy)return settings();
  const prompt=$('prompt').value.trim();if(!prompt)return $('prompt').focus();
+ const mode=$('mode').value;
+ if(!busy&&['dev','auto'].includes(mode)&&!confirm((mode==='dev'?'A equipe poderá usar perfis configurados, compartilhar o projeto e fazer várias chamadas. ':'')+'Permitir gravações automáticas neste projeto durante a tarefa? O Lume salvará um checkpoint.'))return;
  updating=true;
+ const gen=generation;
  try{
-   const r=await call('start',{chat,prompt,images,mode:$('mode').value,web:$('web').getAttribute('aria-pressed')==='true'});
-   chat=r.chat;working(true);$('empty').hidden=true;$('prompt').value='';resize();images=[];paintImages();bottom();poll()
+   if(busy){
+     if(!current)return toast('Aguarde a conexão.');
+     await call('steer',{id:current.id,text:prompt,images});
+     if(gen===generation){$('prompt').value='';images=[];paintImages();resize();toast('Orientação recebida para a próxima etapa.')}
+     return
+   }
+   const r=await call('start',{chat,prompt,images,mode,web:$('web').getAttribute('aria-pressed')==='true'});
+   if(gen!==generation)return refreshBoard();
+   chat=r.chat;working(true);$('empty').hidden=true;$('prompt').value='';resize();images=[];paintImages();bottom();poll(gen);refreshBoard()
  }finally{updating=false}
 }
+$('halt').onclick=()=>current&&call('stop',{id:current.id});
 $('send').onclick=submit;
 function resize(){let p=$('prompt');p.style.height='auto';p.style.height=(p.scrollHeight+2)+'px'}
 $('prompt').oninput=resize;
 $('prompt').onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!busy){e.preventDefault();submit()}};
-function modeSize(){$('mode').style.width=({work:51,read:50,chat:67})[$('mode').value]+'px'}
-$('mode').onchange=()=>{modeSize();toast(({work:'A IA pode propor alterações para você aprovar.',read:'A IA pode ler os textos do projeto.',chat:'Sem ferramentas de arquivos.'})[$('mode').value])};
+function modeSize(){$('mode').style.width=({work:51,dev:52,auto:75,read:50,chat:67})[$('mode').value]+'px'}
+$('mode').onchange=()=>{modeSize();toast(({dev:'O coordenador pode criar agentes paralelos.',auto:'Edições locais automáticas com checkpoint.',work:'A IA pode propor alterações para você aprovar.',read:'A IA pode ler os textos do projeto.',chat:'Sem ferramentas de arquivos.'})[$('mode').value])};
 function web(v){$('web').setAttribute('aria-pressed',String(v));toast(v?'Cada URL pede sua autorização.':'Consultas a páginas desativadas.')}
 $('web').onclick=()=>web($('web').getAttribute('aria-pressed')!=='true');
 document.querySelectorAll('#ideas button').forEach((b,i)=>b.onclick=()=>{if(i===3)web(true);$('mode').value=['work','read','work','chat'][i];modeSize();$('prompt').value=b.dataset.p;resize();$('prompt').focus()});
 async function init(){
  try{
    sync(await call('status'));
-   if(S.running){chat=S.running;turns=await call('turns',{chat});working(true);paint();poll()}
+   if(S.running)await choose(S.running);else await refreshBoard();setInterval(()=>{if(!document.hidden)refreshBoard().catch(()=>{})},2300)
  }catch(e){openPanel('Link de acesso',`<p>${esc(e.message)}</p><p>Abra o endereço completo que apareceu ao executar <code>lume</code>, incluindo a parte depois de #.</p>`)}
 }
 window.addEventListener("DOMContentLoaded",init);

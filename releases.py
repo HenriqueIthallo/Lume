@@ -3,7 +3,7 @@ import os,sys,json,base64,re,hashlib,tempfile,subprocess,shutil,ssl,zipfile,io
 from pathlib import Path
 import vault as v, gateway as g
 from vault import check,Notice
-VERSION='2.0.0'
+VERSION='3.0.0'
 def exe(name):
     for d in [Path(sys.prefix)/'bin',Path('/data/data/com.termux/files/usr/bin'),Path('/usr/bin'),Path('/usr/local/bin')]:
         if (d/name).is_file(): return str(d/name)
@@ -84,7 +84,7 @@ def verify(data,sig,raw):
     return m['version']
 def fetch(url,limit,redirects=3):
     u=g.urlparts(url)
-    check(u.hostname in ('github.com','api.github.com','objects.githubusercontent.com','release-assets.githubusercontent.com'),'Destino de atualização recusado.')
+    check(u.hostname in ('raw.githubusercontent.com','github.com','api.github.com','objects.githubusercontent.com','release-assets.githubusercontent.com'),'Destino de atualização recusado.')
     conn=g.PublicHTTPS(u.hostname,timeout=50,context=ssl.create_default_context())
     try:
         conn.request('GET',u.path+('?'+u.query if u.query else ''),headers={'User-Agent':'Lume-Updater/2.0'})
@@ -109,7 +109,41 @@ def activate(raw,rollback=False):
         if not rollback: atomic(previous,old)
         atomic(app,raw)
         if rollback: atomic(previous,old)
+def check_runtime():
+    import engines
+    check(sys.version_info>=(3,10),'Atualize o Python.')
+    try:import ssl,sqlite3,pyexpat,zlib
+    except ImportError:raise Notice('Verifique python, libexpat e os certificados antes de atualizar.')
+    check(shutil.disk_usage(v.PRIVATE).free>48000000,'Libere espaço antes de atualizar.')
+    missing=[x for x in ['openssl','zstd'] if not engines.binary(x)]
+    if missing:print('Componentes opcionais ausentes:',', '.join(missing),'· lume repair')
+def track(name):
+    repo(name)
+    f=v.PRIVATE/'source.json'
+    if f.is_file():check(json.loads(f.read_bytes())['repo']==name,'Já há outra origem configurada.')
+    atomic(f,json.dumps({'repo':name}).encode())
+    print('Origem de versões públicas registrada:',name)
+def pinned(args):
+    check(args in ([],['check']) or len(args)==2 and args[0]=='sha256','Use lume update [check] ou lume update sha256 HASH.')
+    origin=repo(json.loads((v.PRIVATE/'source.json').read_bytes())['repo'])
+    root='https://raw.githubusercontent.com/'+origin+'/main/'
+    ver=fetch(root+'VERSION',64).decode('ascii').strip()
+    if semver(ver)<=semver(VERSION):
+        print('Lume',VERSION,'está atualizado.')
+        return
+    print('Atualização disponível:',ver,'·',origin)
+    if args==['check']:return
+    expected=args[1] if args else input('SHA-256 informado pelo mantenedor em canal de confiança (Enter cancela): ').strip()
+    if not expected:return
+    check(re.fullmatch('[a-fA-F0-9]{64}',expected),'Hash inválido.')
+    raw=fetch(root+'Lume-3.zip',12*1024*1024)
+    check(v.digest(raw)==expected.lower() and package_info(raw)==ver,'Hash ou versão divergente. Aplicativo atual preservado.')
+    activate(raw)
+    print('Atualizado para',ver)
 def update(args):
+    if args and args[0]=='source':
+        check(len(args)==2,'Use lume update source DONO/REPO')
+        return track(args[1])
     if args and args[0]=='init':
         check(len(args) in [2,3],'Use lume update init usuário/repositório [chave-pública-base64]')
         return init(*args[1:])
@@ -117,13 +151,15 @@ def update(args):
         backup=paths()[1]
         check(backup.is_file(),'Nenhuma versão anterior disponível.')
         with zipfile.ZipFile(backup) as z:
-            check('VERSION' in z.namelist() and semver(z.read('VERSION').decode().strip())[0]==2,'Reversão incompatível com os projetos do Lume 2.')
+            check('VERSION' in z.namelist() and semver(z.read('VERSION').decode().strip())[0] in (2,3),'Reversão incompatível com os projetos atuais.')
         activate(backup.read_bytes(),True)
         print('Versão anterior restaurada. Dados locais mantidos.')
         return
     if args and args[0]=='sign':
         print('Arquivos assinados em',sign(args[1] if len(args)>1 else paths()[0]))
         return
+    check_runtime()
+    if not paths()[4].exists() and (v.PRIVATE/'source.json').is_file():return pinned(args)
     source=channel()
     if args and args[0]=='key':
         print(source,base64.b64encode(paths()[3].read_bytes()).decode())
@@ -149,8 +185,8 @@ def update(args):
     activate(bundle[2])
     print('Lume atualizado para',version,'· execute lume novamente.')
 
-FILES="__main__.py agent.py gateway.py vault.py checks.py rate.py releases.py scene.py blender_driver.py roblox.py studio.py projects.py extension.py index.html ui.js extra.js ui.css VERSION LEIA-ME.md build.py".split()
-STAMP='dec9acd8178cb5e3dddfb588d6ab3e31c3fc1871321b75ccb91130f98e6d3791'
+FILES="__main__.py agent.py gateway.py vault.py checks.py rate.py releases.py scene.py blender_driver.py roblox.py studio.py projects.py extension.py index.html ui.js extra.js ui.css VERSION LEIA-ME.md build.py engines.py geometry.py creative.py islands.py queuehub.py work.js tests3.py".split()
+STAMP='e6a081281abed7b7aacff1e275bffc44adb7966a7ba216e01289d32825a3d5aa'
 def audited(raw):
     check(package_info(raw)==VERSION,'Versão inesperada.')
     text={}

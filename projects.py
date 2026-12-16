@@ -6,7 +6,7 @@ from vault import check,Notice
 DEFAULT='Principal'
 def names():
     return v.get('projects',[DEFAULT])
-def current(): return getattr(v,'project',DEFAULT)
+def current(): return v.current()
 def setting(key): return 'scope/'+current()+'/'+key
 def select(name,create=False):
     check(isinstance(name,str) and re.fullmatch(r'[\w][- \w]{0,47}',name),'Nome de projeto inválido.')

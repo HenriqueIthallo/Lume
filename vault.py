@@ -48,6 +48,15 @@ def get(k,d=None):
 def put(k,x):
     sql('INSERT OR REPLACE INTO settings VALUES (?,?)',k,js(x))
 
+import contextvars
+scope_info=contextvars.ContextVar('project_fd',default=None)
+def rootfd():return (scope_info.get() or (project,root))[1]
+def current():return (scope_info.get() or (project,root))[0]
+@contextlib.contextmanager
+def scope(name,fd):
+    token=scope_info.set((name,fd))
+    try:yield
+    finally:scope_info.reset(token)
 def parts(path):
     check(isinstance(path,str) and 0<len(path.encode())<=512,'Nome inválido.')
     items=path.split('/')
@@ -59,7 +68,7 @@ def parts(path):
 @contextlib.contextmanager
 def parent(path,create=False):
     names=parts(path)
-    fd=os.dup(root)
+    fd=os.dup(rootfd())
     try:
         for s in names[:-1]:
             if create:
@@ -108,7 +117,7 @@ def files():
                     found.append(dict(path=path,size=st.st_size))
                     check(len(found)<=1200,'Mais de 1200 arquivos na pasta.')
             except OSError: continue
-    walk(root,'')
+    walk(rootfd(),'')
     return found
 
 def write(path,data,expected,record=True):
@@ -135,12 +144,12 @@ def write(path,data,expected,record=True):
                     try: os.unlink(tmp,dir_fd=fd)
                     except FileNotFoundError: pass
         if record:
-            sql('INSERT INTO edits VALUES (?,?,?,?,?)',path,old,digest(data),time.time(),project)
-            sql('DELETE FROM edits WHERE project=? AND rowid NOT IN (SELECT rowid FROM edits WHERE project=? ORDER BY rowid DESC LIMIT 25)',project,project)
+            sql('INSERT INTO edits VALUES (?,?,?,?,?)',path,old,digest(data),time.time(),current())
+            sql('DELETE FROM edits WHERE project=? AND rowid NOT IN (SELECT rowid FROM edits WHERE project=? ORDER BY rowid DESC LIMIT 25)',current(),current())
 
 def undo(path):
     with LOCK:
-        rows=sql('SELECT rowid,* FROM edits WHERE path=? AND project=? ORDER BY rowid DESC LIMIT 1',path,project)
+        rows=sql('SELECT rowid,* FROM edits WHERE path=? AND project=? ORDER BY rowid DESC LIMIT 1',path,current())
         check(rows,'Nenhuma mudança para desfazer.')
         row=rows[0]
         write(path,row['old'],row['after'],False)
@@ -160,16 +169,16 @@ def archive():
 
 def newchat(title):
     ident=uid()
-    sql('INSERT INTO chats VALUES (?,?,?,?)',ident,title[:64],time.time(),project)
+    sql('INSERT INTO chats VALUES (?,?,?,?)',ident,title[:64],time.time(),current())
     return ident
 def history(chat,n=60):
-    if not sql("SELECT id FROM chats WHERE id=? AND project=?",chat,project): return []
+    if not sql("SELECT id FROM chats WHERE id=? AND project=?",chat,current()): return []
     return [json.loads(r['body']) for r in reversed(sql('SELECT body FROM turns WHERE chat=? ORDER BY rowid DESC LIMIT ?',chat,n))]
 def save(chat,t):
     with LOCK,db:
         db.execute('INSERT INTO turns VALUES (?,?)',(chat,js(t)))
         db.execute('UPDATE chats SET stamp=? WHERE id=?',(time.time(),chat))
-def chats(): return sql('SELECT * FROM chats WHERE project=? ORDER BY stamp DESC',project)
+def chats(): return sql('SELECT * FROM chats WHERE project=? ORDER BY stamp DESC',current())
 def forget(chat):
     with LOCK,db:
         db.execute('DELETE FROM turns WHERE chat=?',(chat,))
