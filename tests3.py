@@ -350,3 +350,13 @@ def local(ok,reject):
     other=brasa.key()
     pr.select(old)
     ok(other!=brasa.key() and brasa.state()['mode']=='off')
+    from unittest.mock import MagicMock
+    dummy=MagicMock()
+    dummy.names={'repositorio_pasta'}
+    with patch.object(g,'request') as request:
+        response=io.BytesIO(b'[{"path":"src","type":"dir"}]')
+        request.return_value=(MagicMock(),response)
+        ok('src' in agent.run_tool(dummy,'repositorio_pasta',dict(nome='rojo',arquivo='.')))
+        ok(request.call_args.args[0]=='https://api.github.com/repos/rojo-rbx/rojo/contents/')
+        reject(agent.run_tool,dummy,'repositorio_pasta',dict(nome='rojo',arquivo='../test'))
+        ok(request.call_count==1)

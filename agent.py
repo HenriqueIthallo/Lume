@@ -55,7 +55,7 @@ def run_tool(job,name,a):
     check(all(isinstance(x,str) for x in a.values()),'Argumentos inválidos.')
     path=a.get('arquivo','')
     job.gate()
-    if path: pr.safer_file(path)
+    if path and not (name=='repositorio_pasta' and path=='.'): pr.safer_file(path)
     if name in ('ver_cena','modelar','modificar_blender','base_fogo'):
         import atelier
         return atelier.tool(job,name,a)

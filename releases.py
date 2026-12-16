@@ -217,7 +217,7 @@ def update(args):
     print('Lume atualizado para',version,'· execute lume novamente.')
 
 FILES="__main__.py agent.py brasa.py gateway.py vault.py checks.py rate.py releases.py scene.py blender_driver.py roblox.py studio.py projects.py extension.py index.html ui.js extra.js ui.css VERSION LEIA-ME.md build.py engines.py geometry.py creative.py islands.py queuehub.py work.js tests3.py atelier.py live.py commands.py".split()
-STAMP='f2cc71bd8a8f5264a5fa98b3cd8a6c5787347dc3c6e0c8b2365f551d9525300a'
+STAMP='ab50d1d24aabb14a38073471b4e8f42026f9a60027004057308375bb06596018'
 def audited(raw):
     check(package_info(raw)==VERSION,'Versão inesperada.')
     text={}
