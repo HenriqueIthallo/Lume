@@ -3,7 +3,7 @@
 <meta name="theme-color" content="#f7f8fc"><title>Lume · Espaço de trabalho</title>
 <link rel="icon" href="data:,"><link rel="stylesheet" href="/ui.css"><script defer src="/ui.js"></script><script defer src="/extra.js"></script><script defer src="/work.js"></script></head>
 <body><main>
-<header><button id="menu" aria-label="Abrir menu" data-i="menu"></button><strong>Lume</strong><button class="bubble" id="model"><span id="modelname">SandBase</span><i data-i="down"></i></button><span class="fill"></span><button id="activity" aria-label="Atividade" data-i="pulse"></button><button id="new" aria-label="Nova conversa" data-i="compose"></button></header>
+<header><button id="menu" aria-label="Abrir menu" data-i="menu"></button><strong>Lume</strong><button class="bubble" id="model"><span id="modelname">SandBase</span><i data-i="down"></i></button><span class="fill"></span><button id="brasa" aria-label="Brasa, rotinas e avisos">Brasa</button><button id="activity" aria-label="Atividade" data-i="pulse"></button><button id="new" aria-label="Nova conversa" data-i="compose"></button></header>
 <nav id="dock">
 <button id="project"><i data-i="folder"></i><span id="workspace" class="clip">Principal</span></button>
 <button id="rbx"><i data-i="roblox"></i>Roblox</button>
@@ -14,15 +14,11 @@
 <section id="scroll">
 <div id="empty">
 <div class="hero">
-<svg viewBox="0 0 236 122" width="236" height="122" aria-hidden="true">
-<defs><radialGradient id="glow"><stop stop-color="#7e95ff" stop-opacity=".21"/><stop offset="1" stop-color="#7e95ff" stop-opacity="0"/></radialGradient>
-<linearGradient id="blue" x1="0" x2=".8" y2="1"><stop stop-color="#869aff"/><stop offset=".5" stop-color="#526bf7"/><stop offset="1" stop-color="#2d43cb"/></linearGradient>
-<path id="ray" d="M110 54 C113 41 106 18 117 15 C131 11 125 42 124 55 Q117 63 110 54"/></defs>
-<ellipse cx="118" cy="63" rx="118" ry="61" fill="url(#glow)"/>
-<g fill="none" stroke="#7891fe" opacity=".55" stroke-width=".85"><ellipse cx="118" cy="62" rx="97" ry="28" transform="rotate(-17 118 62)" stroke-dasharray="2 4"/><ellipse cx="118" cy="62" rx="77" ry="38" transform="rotate(22 118 62)" opacity=".44"/></g>
-<g fill="url(#blue)" transform="rotate(10 118 62)"><use href="#ray"/><use href="#ray" transform="rotate(45 118 62)"/><use href="#ray" transform="rotate(90 118 62)"/><use href="#ray" transform="rotate(135 118 62)"/><use href="#ray" transform="rotate(180 118 62)"/><use href="#ray" transform="rotate(225 118 62)"/><use href="#ray" transform="rotate(270 118 62)"/><use href="#ray" transform="rotate(315 118 62)"/></g>
-<g fill="#617bfe"><path d="M57 20Q57 29 66 29Q57 29 57 38Q57 29 48 29Q57 29 57 20M183 77Q183 84 190 84Q183 84 183 91Q183 84 176 84Q183 84 183 77"/><circle cx="201" cy="31" r="3"/><circle cx="42" cy="92" r="2.5"/></g></svg>
-<h1>O que vamos criar?</h1><div class="subtitle">Uma ideia, várias tarefas em paralelo.</div></div>
+<svg viewBox="0 0 240 116" width="220" height="106" aria-hidden="true">
+<defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#fbd2a7"/><stop offset="1" stop-color="#ffeed3"/></linearGradient><clipPath id="hill"><path d="M20 94 Q120 -77 220 94 Q133 132 20 94"/></clipPath></defs>
+<g clip-path="url(#hill)"><path fill="url(#sky)" d="M0 0h240v116H0z"/><circle fill="#ff914d" cx="122" cy="62" r="22"/><path fill="#fff5dc" d="M123 46l4 12 10 4-10 3-4 13-4-13-11-3 11-4z"/><path fill="#9dbba3" d="M6 72Q58 44 120 89Q182 48 243 68V122H6"/><path fill="#43877c" d="M0 70Q77 69 141 96Q186 68 248 75V116H0"/><path fill="#205750" d="M0 108Q54 77 130 102Q200 77 240 88V116H0"/><path fill="#ffdc97" d="M104 116Q84 104 129 98T121 87Q165 92 135 100T143 116"/></g>
+<path fill="none" stroke="#6e9788" stroke-width="2" stroke-linecap="round" d="M45 32q6-1 10 5 1-7 9-8m114 7q4-1 8 4 1-6 7-6"/></svg>
+<h1>O que vamos criar?</h1><div class="subtitle">Seu projeto, no seu ritmo.</div></div>
 <div id="ideas">
 <button data-p="Use criar_jogo para gerar e validar um jogo de colheita no Roblox com "><i data-i="code"></i>Criar um jogo</button>
 <button data-p="Liste os arquivos, identifique possíveis problemas e proponha correções para "><i data-i="scan"></i>Revisar código</button>

@@ -33,6 +33,10 @@ async function call(action,data={},binary=false){
  return obj
 }
 function saveFile(name,blob){
+ if(window.LumeAndroid){
+  if(blob.size>35000000)return toast('Exporte em partes de até 35 MB.');
+  const r=new FileReader();r.onload=()=>window.LumeAndroid.save(secret,name.split('/').pop(),r.result.split(',')[1]);r.onerror=()=>toast('Falha ao ler o arquivo.');r.readAsDataURL(blob);return
+ }
  const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download=name.split('/').pop();link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }
 async function download(path=''){saveFile(path||'Projeto-Lume.zip',await call('download',{path},true))}
@@ -78,6 +82,8 @@ function restoreDraft(){
  if(draft)toast('Rascunho recuperado.')
 }
 function sync(s){
+ if(typeof s.dark==='boolean')theme(s.dark);
+ $('brasa').textContent='Brasa'+(s.unread?' · '+s.unread:'');
  if(!composeProject){composeProject=s.project;if(s.isolated){$('mode').value='auto';modeSize()}}
  if(S&&S.project!==s.project)studioClose();
  meter(s.quota);
@@ -200,12 +206,14 @@ function security(){
 }
 $('security').onclick=security;
 function menu(){
- openPanel('Lume '+S.version,`<input id="search" type="search" aria-label="Buscar no projeto" maxlength="100" placeholder="Buscar título ou mensagem…" autocomplete="off"><div id="matches"></div>${tick2('followChat','Rolagem automática',follow)}${nav('boardMenu','pulse','Tarefas e sessões')}${nav('teamMenu','spark','Equipe e notificações')}${nav('skillsMenu','list','Biblioteca de habilidades')}${nav('projects','folder','Projetos e permissões')}${nav('games','roblox','Roblox e repositórios')}${nav('art','box','Blender e GLB')}${nav('snaps','retry','Checkpoints')}${nav('newchat','compose','Nova conversa')}${nav('explore','folder','Arquivos do projeto')}${nav('providers','key','Provedores e modelos')}${nav('log','pulse','Atividade e uso')}${nav('dark','moon','Alternar tema')}${nav('limits','shield','Como funciona a sandbox')}<hr>
+ openPanel('Lume '+S.version,`<input id="search" type="search" aria-label="Buscar no projeto" maxlength="100" placeholder="Buscar título ou mensagem…" autocomplete="off"><div id="matches"></div>${tick2('followChat','Rolagem automática',follow)}${S.mobile?nav('offApp','moon','Encerrar serviço do Lume'):''}${nav('routine','spark','Brasa · rotinas e avisos')}${nav('boardMenu','pulse','Tarefas e sessões')}${nav('teamMenu','spark','Equipe e notificações')}${nav('skillsMenu','list','Biblioteca de habilidades')}${nav('projects','folder','Projetos e permissões')}${nav('games','roblox','Roblox e repositórios')}${nav('art','box','Blender e GLB')}${nav('snaps','retry','Checkpoints')}${nav('newchat','compose','Nova conversa')}${nav('explore','folder','Arquivos do projeto')}${nav('providers','key','Provedores e modelos')}${nav('log','pulse','Atividade e uso')}${nav('dark','moon','Alternar tema')}${nav('limits','shield','Como funciona a sandbox')}<hr>
  <h3>Conversas</h3><div id="history"></div>`,'menu');
  $('followChat').onchange=async e=>{const val=e.target.checked;await call('follow',{value:val});follow=val;bottom()};
+ $('routine').onclick=brasaPanel;
+ if(S.mobile)$('offApp').onclick=()=>{if(confirm('Encerrar o Lume e interromper tarefas em andamento?'))window.LumeAndroid.closeSession(secret)};
  $('boardMenu').onclick=board;$('teamMenu').onclick=teamPanel;$('skillsMenu').onclick=skillsPanel;
  $('projects').onclick=projectsPanel;$('games').onclick=robloxPanel;$('art').onclick=scenePanel;$('snaps').onclick=snapPanel;$('newchat').onclick=newChat;$('explore').onclick=files;$('providers').onclick=()=>settings();$('log').onclick=activity;$('limits').onclick=security;
- $('dark').onclick=()=>{const d=!document.documentElement.classList.contains('dark');theme(d);localStorage.setItem('theme',d?'dark':'light')};
+ $('dark').onclick=()=>{const d=!document.documentElement.classList.contains('dark');theme(d);S.dark=d;call('theme',{dark:d});localStorage.setItem('theme',d?'dark':'light')};
  const search=$('search'),matches=$('matches');
  let seq=0,delay;
  const fold=x=>x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR');

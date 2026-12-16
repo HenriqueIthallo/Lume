@@ -18,7 +18,7 @@ def memory_low():
     except (OSError,ValueError):pass
     return False
 def options():
-    return {'parallel':3,'eco':False,'notify':False,'team':{},**v.get('schedule3',{})}
+    return {'parallel':3,'eco':False,'notify':os.environ.get('LUME_ANDROID')=='1','team':{},**v.get('schedule3',{})}
 def init():
     v.sql('CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY,chat TEXT,project TEXT,stamp REAL,state TEXT,data TEXT)')
     v.sql('CREATE TABLE IF NOT EXISTS attachments(id TEXT PRIMARY KEY,chat TEXT,project TEXT,body BLOB)')

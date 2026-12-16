@@ -159,9 +159,11 @@ async function teamPanel(){
 async function skillsPanel(){
  const d=await call('skills');
  openPanel('Habilidades do projeto',`<p class="hint">Guarde procedimentos reutilizáveis. Os nomes ficam visíveis ao agente, que pode ler os textos durante uma tarefa.</p>
+ <label class="field">Usar um modelo<select id="library4">${opt2({'':'Escolher entre 10 guias',...Object.fromEntries(Object.keys(guides4).map(k=>[k,k]))},'')}</select></label>
  <select id="savedSkills">${opt2({'':'Novo guia',...Object.fromEntries(Object.keys(d).map(k=>[k,k]))},'')}</select>
  ${field2('skillName','Nome')}<label class="field">Guia<textarea maxlength="5000" id="skillText"></textarea></label>
  ${section2(btn('keepGuide','Salvar','primary')+btn('dropGuide','Excluir','danger'))}`);
+ $('library4').onchange=e=>{const k=e.target.value;if(k){$('skillName').value=k;$('skillText').value=guides4[k]}};
  $('savedSkills').onchange=e=>{$('skillName').value=e.target.value;$('skillText').value=d[e.target.value]||''};
  const save=async del=>{await call('skill',{name:$('skillName').value,text:$('skillText').value,delete:del});skillsPanel()};
  $('keepGuide').onclick=()=>save(false);$('dropGuide').onclick=()=>{if(confirm('Apagar guia?'))save(true)}
@@ -329,3 +331,41 @@ $('export3').onclick=async()=>{
    try{const r=await call('generate',{kind,scene,path:$('studioName').value+'.'+kind});await download(r.path);toast('Salvo · '+r.path)}finally{b.disabled=false}
  }
 };
+
+const guides4={
+ 'Escultura orgânica':'Bloqueie silhueta e massa em três vistas. Varie o raio ao longo de curvas, encaixe as juntas, refine dobras assimétricas e revise a malha antes de exportar. Salve cada etapa útil.',
+ 'Blender · acabamento':'Separe metal, pintura e borracha. Ajuste rugosidade, chanfros coerentes com a escala e transições. Se houver Blender, confirme as operações pelo retorno e compare vistas. Liste pendências.',
+ 'Roblox · servidor':'Mapeie remotos. Valide tipo, distância, propriedade e frequência no servidor. Calcule recompensas no servidor. Teste duas pessoas concorrendo pelo mesmo item.',
+ 'Rojo · estrutura':'Inspecione default.project.json. Mapeie cliente, servidor e módulos compartilhados sem duplicar instâncias. Consulte o repositório rojo se necessário e descreva como sincronizar.',
+ 'TestEZ · Luau':'Identifique módulos puros. Para cada função escreva specs com caso comum, entrada limite e falha esperada. Isole estado com beforeEach e indique quais testes executou.',
+ 'Luau · revisão':'Confira tipos opcionais, conexões abandonadas e trabalho por quadro. Consulte luau, selene e stylua sob aprovação. Proponha alterações pequenas e preserve APIs.',
+ 'GLB · celular':'Confira escala, eixos, normais, limites de triângulos e texturas. Reutilize materiais. Verifique o arquivo exportado e documente orçamento e perdas.',
+ 'Web · acessibilidade':'Revise a 360 px, com teclado aberto, fonte grande e tema escuro. Confira foco, nomes acessíveis, alvos de toque e contraste. Liste o que não conseguiu testar.',
+ 'Pixel art':'Defina paleta curta e direção de luz. Trabalhe em resolução nativa. Compare silhueta a 1x e ampliada sem interpolação. Confira emendas das texturas.',
+ 'Revisão de entrega':'Compare entregáveis ao pedido. Abra os arquivos, confira referências e valide formatos. Liste problemas por impacto, testes realizados e passos que faltam.'
+};
+async function brasaPanel(){
+ const d=await call('brasa',{action:'seen'}),ai=d.mode==='ai';
+ $('brasa').textContent='Brasa';
+ openPanel('Brasa',`<div class="ember"><b>${esc(S.project)} · ${d.mode==='off'?'Pausado':ai?'IA · '+d.remaining+' revisões restantes':'Monitor local'}</b>
+ <p>${d.mode==='off'?'Acompanhe mudanças e encontre o que merece atenção.':'Próxima verificação a partir de '+new Date(d.due*1000).toLocaleString('pt-BR')}</p>
+ ${section2(btn('scan4',ai?'Revisar agora':'Conferir agora','primary')+btn('off4','Desativar'))}</div>
+ <h3>Caixa de entrada</h3>${d.inbox.map((m,i)=>`<button class="tile" data-note="${i}" ${m.chat?'':'disabled'}><span>${esc(m.text)}<br><small>${new Date(m.time*1000).toLocaleString('pt-BR')}</small></span>${m.chat?ico('right'):''}</button>`).join('')||'<p class="hint">Nenhuma mudança registrada.</p>'}
+ ${d.inbox.length?btn('clear4','Limpar avisos'):''}
+ <h3>Configurar rotina</h3><p class="hint">Só no projeto ativo enquanto o Lume estiver rodando. A verificação local compara nomes, tamanhos e datas sem gastar tokens.</p>
+ <label class="field">Ao detectar mudanças<select id="routine4">${opt2({local:'Avisar localmente',ai:'Revisar com IA'},ai?'ai':'local')}</select></label>
+ <label class="field">Verificar a cada<select id="interval4">${opt2({5:'5 min',15:'15 min',30:'30 min',60:'1 hora',180:'3 horas',720:'12 horas',1440:'1 dia'},String(d.minutes))}</select></label>
+ <div id="ai4"><label class="field">Instrução<textarea id="guide4" maxlength="800">${esc(d.prompt||'Revise o projeto, aponte regressões e sugira os próximos passos.')}</textarea></label>
+ <p class="hint">Até 6 revisões, 4 etapas por vez. Pode enviar conteúdo dos arquivos a ${esc(S.active)} · ${esc(active().model)} e consumir créditos. Sem editar arquivos.</p></div>
+ ${btn('apply4','Ativar rotina','primary')}`,'brasa');
+ const refresh=()=>$('ai4').hidden=$('routine4').value!=='ai';$('routine4').onchange=refresh;refresh();
+ const act=async(action,data={})=>{await call('brasa',{action,...data});await brasaPanel()};
+ $('off4').onclick=()=>act('off');
+ $('scan4').onclick=()=>act('now');
+ if(d.inbox.length)$('clear4').onclick=()=>act('clear');
+ panel.querySelectorAll('[data-note]').forEach(b=>b.onclick=()=>choose(d.inbox[b.dataset.note].chat));
+ $('apply4').onclick=()=>{const mode=$('routine4').value;
+ if(mode==='ai'&&!confirm('Permitir até 6 revisões com envio de dados do projeto ao provedor ativo?'))return;
+ return act('save',{mode,minutes:+$('interval4').value,prompt:$('guide4').value,confirm:mode==='ai',profile:d.profile})}
+}
+$('brasa').onclick=brasaPanel;

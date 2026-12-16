@@ -173,3 +173,20 @@ code{background:var(--soft);padding:2px 4px;border-radius:4px}
 .inStudio #composer .bar:before{content:'Blender · edição automática';color:var(--muted);font-size:12px}
 #scroll{overflow-anchor:none}
 @media(max-height:530px){.inStudio #atelier:not(.wide) #atelierCanvas{height:90px}.inStudio header,.inStudio #foot{display:none}.inStudio #dock{display:flex}}
+
+:root{--bg:#faf8f3;--paper:#fffefa;--text:#1d302e;--muted:#566c68;--accent:#126857;--mint:#136953;--line:#e1e6dc;--pale:#dff1e8;--soft:#f2f1ea;--shadow:0 6px 26px #3b38220a}
+:root.dark{--bg:#111b1b;--paper:#1a2827;--text:#f4f4e9;--muted:#adc2bb;--line:#324541;--accent:#8cddc1;--pale:#233f38;--mint:#85dbbc;--soft:#223330}
+#brasa,.ember{background:#ffebd5;color:#834214;font-weight:650;border-radius:18px;padding:8px 13px;width:auto;white-space:nowrap}
+.dark #brasa,.dark .ember{background:#493023;color:#ffcb95}
+.ember{white-space:normal;padding:16px;font-weight:400}
+.ember p{margin:6px 0 14px}
+#dock{overflow-x:auto;scrollbar-width:none;gap:6px}
+#dock button{flex-shrink:0;min-height:40px}
+#queuebar{min-height:40px}
+#empty h1{letter-spacing:-.04em;font-size:clamp(23px,6vw,31px)}
+#ideas button{box-shadow:var(--shadow);border-radius:17px;min-height:48px}
+#sheet{padding-bottom:max(16px,env(safe-area-inset-bottom))}
+[data-note]:disabled{opacity:1;cursor:default}
+#activity{display:none}
+@media(max-width:520px){#dock #savepoint{display:none}#dock button{padding:7px 9px;font-size:13px}#model{min-width:0;flex:1}#brasa{font-size:13px;padding:7px 10px}header{gap:5px}#studioToggle{max-width:110px}#workspace{max-width:19vw}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}

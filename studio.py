@@ -4,7 +4,7 @@ from pathlib import Path
 import projects as p, vault as v,gateway as g
 from vault import check,Notice,js
 from releases import exe
-REPOS={'testes':'Intelfy-Co/rbx-headless','render':'TabooHarmony/roblox-headless-renderer'}
+REPOS={'rojo':'rojo-rbx/rojo','luau':'luau-lang/luau','testez':'Roblox/testez','stylua':'JohnnyMorganz/StyLua','gltf':'KhronosGroup/glTF','three':'mrdoob/three.js','blender':'blender/blender','docs':'Roblox/creator-docs','selene':'Kampfkarren/selene','testes':'Intelfy-Co/rbx-headless','render':'TabooHarmony/roblox-headless-renderer'}
 def repo_info(name):
     check(name in REPOS)
     url='https://api.github.com/repos/'+REPOS[name]
@@ -148,7 +148,7 @@ def edit(path,index,source,expected):
 def available():
     return {key:bool(Path('/usr/bin/bwrap').exists() and (Path('/usr/bin')/binary).is_file()) for key,binary in [('testes','rbx-headless'),('render','rhr')]}
 def headless(name,path,mode):
-    check(name in REPOS)
+    check(name in ('testes','render'))
     ext=Path(path).suffix.lower()
     check(ext in ('.rbxlx','.rbxl','.rbxm','.rbxmx'))
     b=v.read(path)

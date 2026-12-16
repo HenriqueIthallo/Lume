@@ -1,4 +1,13 @@
-# Lume 3.4.0 para Termux
+# Lume 4.0.0 · Android e Termux
+
+## Primeiros passos
+No Android ARM64 (8 ou mais recente), instale Lume.apk da seção Releases. Abra o app, permita notificações, toque no modelo e cadastre o provedor. O APK já contém o núcleo e a interface. O chat com modelo remoto requer Internet. O serviço inicia ao abrir o app. Use Início para trabalhar em segundo plano e a notificação para voltar ou encerrar. O Android pode suspender o serviço. No Android 15, o tipo dataSync tem orçamento de seis horas em segundo plano por período de 24 h, renovado ao retornar ao primeiro plano. Não há reinício no boot.
+
+Os espaços do APK e do Termux são independentes. Para migrar arquivos, exporte o projeto em ZIP e importe no outro ambiente. Não inclui histórico ou credenciais. Guarde uma cópia antes de desinstalar. O seletor do APK salva até 35 MB por exportação. O estúdio WebGL, a edição, as tarefas e o chat compartilham o núcleo. Blender nativo, X11, executáveis externos e comandos do sistema continuam no Termux. No APK, atualize instalando a próxima versão assinada sobre a atual.
+
+## Brasa
+Abra Brasa no cabeçalho e escolha alertas locais ou revisão com IA. Só o projeto ativo é monitorado, com verificações espaçadas, enquanto o servidor está aberto. Datas, tamanhos e nomes identificam mudanças. O botão Conferir agora compara o estado atual ao anterior. O CLI oferece `lume brasa` e `lume brasa scan` com o serviço fechado. Uma revisão de IA inclui até quatro etapas e pode enviar conteúdo ao provedor configurado. Após seis revisões é preciso reativar. Desativar a rotina não cancela revisões já na fila. Use Tarefas para interrompê-las. Em Menu → Biblioteca de habilidades escolha, adapte e salve um dos dez guias. Consulte projetos públicos pelo painel Roblox ou peça ao agente para listar pastas e ler referências. Não são instalados programas desses repositórios.
+
 
 ## Blender Live
 

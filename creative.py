@@ -35,7 +35,8 @@ def specs(s,rights):
               s('arvore','Gere uma árvore de malha detalhada como cena JSON e GLB anexado. Use blender para exportar outros formatos.',arquivo='Novo .json',semente='Inteiro',densidade='1 a 9'),
               s('prever_cena','Mostre contagem de faces, objetos e limites geométricos de uma cena.',arquivo='Cena JSON/OBJ/GLB')]
     if rights.get('repos',True):
-        out+=[s('repositorio_arquivo','Leia conteúdo textual público de um repositório integrado com aprovação.',nome='testes ou render',arquivo='Caminho relativo no repositório')]
+        out+=[s('repositorio_pasta','Liste uma pasta pública com aprovação. Raiz = .',nome=', '.join(studio.REPOS),arquivo='Pasta relativa ou .')]
+        out+=[s('repositorio_arquivo','Leia conteúdo textual público de um repositório integrado com aprovação.',nome=', '.join(studio.REPOS),arquivo='Caminho relativo no repositório')]
     return out
 def probe():
     import agent
@@ -145,13 +146,17 @@ def run(j,name,a):
         return js(hub.attach(j,dest,a['tipo']))
     if name=='habilidade':
         return pr.clean(v.get(pr.setting('skills'),{})[a['nome']])
-    if name=='repositorio_arquivo':
+    if name in ('repositorio_arquivo','repositorio_pasta'):
+        check(a['nome'] in studio.REPOS and '..' not in path and not path.startswith('/'))
         check(re.fullmatch(r'[\w./-]+',path,re.ASCII))
-        url='https://api.github.com/repos/'+studio.REPOS[a['nome']]+'/contents/'+path
-        j.ask('Ler arquivo público?',url,'O texto será enviado ao provedor.')
+        url='https://api.github.com/repos/'+studio.REPOS[a['nome']]+'/contents/'+('' if path=='.' else path)
+        j.ask('Consultar GitHub público?',url,'O texto será enviado ao provedor.')
         conn,r=g.request(url)
         try:
             data=json.loads(r.read(800000))
+            if name=='repositorio_pasta':
+                check(isinstance(data,list))
+                return pr.clean(js([dict(path=f['path'],type=f['type']) for f in data[:160]]))[:24000]
             check(data['type']=='file' and data['encoding']=='base64')
             return pr.clean(base64.b64decode(data['content']).decode())[:32000]
         finally:conn.close()

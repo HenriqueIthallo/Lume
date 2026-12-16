@@ -335,3 +335,18 @@ def local(ok,reject):
     pr.new_session('Histórico isolado')
     reject(atelier.replay,history[0]['id'])
     pr.select(old)
+    import brasa
+    pr.new_session('Brasa local')
+    ok(brasa.state()['mode']=='off')
+    reject(brasa.api,dict(action='save',mode='ai',minutes=5,prompt='teste'))
+    reject(brasa.api,dict(action='save',mode='local',minutes=1))
+    ok(brasa.api(dict(action='save',mode='local',minutes=15))['remaining']==0)
+    ok(brasa.api(dict(action='tick')) is None)
+    with patch.object(g,'complete') as provider:
+        ok(brasa.api(dict(action='now'))['unread']==1 and not provider.called)
+    ok(brasa.api(dict(action='seen'))['unread']==0)
+    ok(len(studio.REPOS)==11)
+    reject(studio.headless,'docs','file.rbxl','play')
+    other=brasa.key()
+    pr.select(old)
+    ok(other!=brasa.key() and brasa.state()['mode']=='off')

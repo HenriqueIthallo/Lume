@@ -5,6 +5,7 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 import vault as v, gateway as g, agent, rate, extension, projects as pr, releases
 from vault import check,Notice,js
 
+import brasa
 APP=Path(sys.argv[0]).absolute()
 def install():
     prefix=Path(os.environ.get('PREFIX',sys.prefix))
@@ -37,11 +38,14 @@ control=threading.RLock()
 token=secrets.token_urlsafe(32)
 def status():
     active=hub.running(pr.current())
-    return dict(**g.public(),**pr.settings(),version=releases.VERSION,desktop=atelier.active==pr.current(),recent=pr.recent(),follow=v.get("follow_chat",False),quota=rate.meter(g.config()),chats=v.chats(),running=active[0].chat if active else '',roles=hub.ROLES)
+    return dict(mobile=os.environ.get('LUME_ANDROID')=='1',unread=brasa.state()['unread'],dark=v.get('dark4',None),**g.public(),**pr.settings(),version=releases.VERSION,desktop=atelier.active==pr.current(),recent=pr.recent(),follow=v.get("follow_chat",False),quota=rate.meter(g.config()),chats=v.chats(),running=active[0].chat if active else '',roles=hub.ROLES)
 def api(op,x):
     path=x.get('path','')
     chat=x.get('chat','')
     if op=='status': return status()
+    if op=='brasa':
+        with control:return brasa.api(x)
+    if op=='theme':v.put('dark4',x.get('dark') is True);return {}
     if op=='poll':
         job=hub.current(chat)
         return dict(**job.state(),quota=rate.meter(job.p)) if job else {}
@@ -173,7 +177,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(400,dict(error=agent.explain(e)))
         self.respond(200,data,'application/octet-stream' if isinstance(r,bytes) else 'application/json; charset=utf-8')
 
-def serve(auto):
+def serve(auto,service=None):
     global host,assets
     with zipfile.ZipFile(APP) as z:
         assets={'/':(z.read('index.html'),'text/html; charset=utf-8'),
@@ -184,7 +188,9 @@ def serve(auto):
     with ThreadingHTTPServer(('127.0.0.1',0),Handler) as srv:
         host='127.0.0.1:'+str(srv.server_port)
         link='http://'+host+'/#'+token
-        print('\n  ✳  Lume  /  '+agent.safe(g.config()['name'])+'\n  Abra no navegador do celular. Não compartilhe o link.\n\n  '+link+'\n\n  Ctrl+C encerra o servidor.\n',flush=True)
+        if service is not None:service.ready(link)
+        threading.Thread(target=brasa.loop,args=(control,),daemon=True).start()
+        if service is None:print('\n  ✳  Lume  /  '+agent.safe(g.config()['name'])+'\n  Abra no navegador do celular. Não compartilhe o link.\n\n  '+link+'\n\n  Ctrl+C encerra o servidor.\n',flush=True)
         opener=Path(sys.prefix)/'bin'/'termux-open-url'
         if auto and opener.is_file():
             try: subprocess.Popen([str(opener),link],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
@@ -239,6 +245,7 @@ def main():
         with zipfile.ZipFile(APP) as z: print(z.read('LEIA-ME.md').decode())
         return
     if cmd=='agents' and (v.PRIVATE/'data.sqlite').is_file():
+        if cmd=='brasa':return print(agent.safe(js(brasa.api(dict(action='now' if sys.argv[2:]==['scan'] else 'status')))))
         import sqlite3
         v.db=sqlite3.connect('file:'+str(v.PRIVATE/'data.sqlite')+'?mode=ro',uri=True)
         v.db.row_factory=sqlite3.Row
@@ -260,6 +267,7 @@ def main():
             atelier.start(control)
             return serve(True)
         if cmd=='agents':return hub.report()
+        if cmd=='brasa':return print(agent.safe(js(brasa.api(dict(action='now' if sys.argv[2:]==['scan'] else 'status')))))
         if cmd=='resume':
             print('Abra Tarefas para revisar e retomar as tarefas interrompidas.')
             return serve(True)

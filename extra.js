@@ -145,7 +145,7 @@ async function robloxPanel(){
  <p class="hint" id="guide"></p>${section2(btn('apply','Executar ação','primary'))}
  <pre hidden id="result"></pre>
  <details><summary>Backups de mapas · ${info.maps.length}</summary>${info.maps.map((m,i)=>btn('bk'+i,esc(m),'tile','download')).join('')}</details>
- <h3>Repositórios</h3>${Object.entries(info.repos).map(([k,n])=>`<button id="repo${k}" class="tile"><span>${esc(n)}<br><small>${info.available[k]?'Motor detectado':'Exportação portátil'} · consultar GitHub</small></span>${ico('code',18)}</button>`).join('')}<pre hidden id="gitout"></pre>`,'roblox');
+ <h3>Repositórios</h3>${Object.entries(info.repos).map(([k,n])=>`<button id="repo${k}" class="tile"><span>${esc(n)}<br><small>${info.available[k]?'Motor detectado':k in info.available?'Exportação portátil':'Referência · '+esc(k)} · consultar GitHub</small></span>${ico('code',18)}</button>`).join('')}<pre hidden id="gitout"></pre>`,'roblox');
  const refresh=()=>{const a=$('action').value,x=r.examples[a];$('payload').value=JSON.stringify(x||{},null,2);$('param').hidden=!x;
  $('guide').textContent=({publicar:'Publica no place selecionado. Exige backup automático.',previas:'Substitui a lista inteira de prévias.',produto:'ID vazio cria um produto. Confira o preço.',passe:'ID vazio cria um passe.',config:'Apenas o DataStore LumeTest.',gravar_config:'Grava apenas no DataStore LumeTest.',teste:'Executa código no Roblox com permissões da experiência. Revise o script antes.',mensagem:'A mensagem pode chegar aos servidores ativos.',mapa:'Salva uma cópia do mapa na pasta da IA. Remova segredos antes de permitir leituras.'})[a]||'Operação limitada pelos escopos da chave.'};
  refresh();$('action').onchange=refresh;
