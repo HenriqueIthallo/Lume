@@ -1,0 +1,48 @@
+name: Publicar Android e CLI
+on:
+  push:
+    branches: [main]
+    paths: [android-signature.b64]
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(cat android-run.txt)
+          [[ "$run" =~ ^[0-9]+$ ]]
+          test "$(gh run view "$run" --json conclusion --jq .conclusion)" = success
+          test "$(gh run view "$run" --json headSha --jq .headSha)" = "$(git cat-file -p HEAD | awk '/^parent /{print $2;exit}')"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          name: lume-arm64
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.build.outputs.run }}
+      - name: Conferir assinatura e arquivos
+        run: |
+          python3 android/package.py unsigned.apk android-signature.b64
+          sdk="$ANDROID_HOME/build-tools/35.0.0"
+          "$sdk/zipalign" -c -P 16 4 Lume.apk
+          "$sdk/apksigner" verify --verbose --print-certs Lume.apk | tee cert.txt
+          grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true' cert.txt
+          grep -F "certificate SHA-256 digest: $(cat android-fingerprint.txt)" cert.txt
+          sha256sum Lume.apk Lume-3.zip Lume-3.sh | tee SHA256SUMS
+        shell: bash
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(cat VERSION)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh release create "v$version" Lume.apk Lume-3.zip Lume-3.sh SHA256SUMS --target "$GITHUB_SHA" --title "Lume $version" --notes "Android ARM64 e Termux. O APK tem espaço próprio. Para atualizar a CLI confira SHA256SUMS e use lume update sha256 com o hash de Lume-3.zip."
