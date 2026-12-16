@@ -367,7 +367,10 @@ class Job:
         def next_pass(goal,description):
             summary=pr.clean(description or '')[:1800]
             self.partial=''
-            return base+[dict(role='assistant',content=summary or 'Passe encerrado.'),dict(role='user',content=goal+'\nOrientações adicionais: '+js(self.t['notes'])[-6000:])]
+            content=goal+'\nOrientações adicionais: '+js(self.t['notes'])[-6000:]
+            if p.get('visionLive') and ultra.index in (1,3,5):
+                content=atelier.visual_review(self,content,ultra.last)
+            return base+[dict(role='assistant',content=summary or 'Passe encerrado.'),dict(role='user',content=content)]
         for step in itertools.count(1):
             self.gate()
             if p['steps'] and step>p['steps']: break
@@ -391,6 +394,11 @@ class Job:
                 for msg,pics in self.inbox:
                     msgs.append(dict(role='user',content=[dict(type='text',text=msg)]+pics if pics else msg))
                 self.inbox.clear()
+            if self.role=='Blender' and 'Estudio.json' in self.seen:
+                if v.digest(v.read('Estudio.json',True))!=self.seen['Estudio.json']:
+                    self.seen.pop('Estudio.json')
+                    msgs.append(dict(role='user',content='A cena mudou durante o trabalho. Use ver_cena antes de continuar. Preserve as edições manuais.'))
+                    self.event('Blender Live · edição externa','O modelo foi orientado a reler a cena.')
             hub.mark(self)
             with hub.slot(self):
                 reply,usage=g.complete(p,msgs,self.tools,self)

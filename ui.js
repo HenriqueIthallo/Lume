@@ -105,6 +105,8 @@ function settings(name=S.active){
  <div class="small" id="effortHint"></div><button class="secondary" id="tryEffort">Testar esforço selecionado</button>
  <label class="field">Detalhe da modelagem<select id="quality">${opt2({rascunho:'Rascunho',detalhado:'Detalhado',refinado:'Refinado · mais etapas',ultra:'Ultra profundo · 6 passes'},p.quality||'detalhado')}</select></label>
  <div id="ultraHint" class="hint">Ultra profundo no Blender · até 6 passes e 72 etapas. Pode levar vários minutos e gastar mais tokens. Confira Chamadas por vez em Ajustes avançados. <button type="button" class="secondary" id="setUltraLimit">Usar 36 etapas</button></div>
+ ${tick('visionLive','Ultra · enviar 3 vistas da cena ao modelo com visão',p.visionLive===true)}
+ <p class="small">Opcional. Usa o Blender instalado e envia só renders da cena em até três revisões. Consome tokens. Desative para modelos sem visão.</p>
  ${tick('autoBlend','Gerar .blend ao concluir no estúdio se instalado',p.autoBlend!==false)}
  <div id="bill"  class="hint"></div><div class="row">${btn('load','Consultar modelos','secondary','list')}${btn('save','Salvar e usar','primary')}</div><div id="found"></div>
  ${name===S.active&&p.ready?btn('probe','Medir latência do perfil salvo'):''}
@@ -164,9 +166,10 @@ function settings(name=S.active){
     const b=e.currentTarget,id=identity(),level=$('effort').value;b.disabled=true;
     try{await call('effort_test',{...values(),confirm:true});if(b.isConnected&&id===identity()&&level===$('effort').value)$('effortHint').textContent='A API aceitou o pedido com '+level+'. Ela pode ignorar o parâmetro.'}finally{b.disabled=false}
  };
- const values=()=>({effort:$('effort').value,quality:$('quality').value,autoBlend:$('autoBlend').checked,name:custom?$('prof').value:name,base:$('base').value,key:$('key').value,auth:$('auth').value,model:$('mid').value,limit:+$('limit').value,steps:+$('steps').value,rpm:+$('rpm').value,context:+$('context').value,budget:+$('budget').value,showReason:$('showReason').checked,reportUsage:$('reportUsage').checked,temp:$('temp').value,stream:$('stream').checked,legacy:$('legacy').checked,prompt:$('instructions').value});
+ const values=()=>({effort:$('effort').value,quality:$('quality').value,visionLive:$('visionLive').checked,autoBlend:$('autoBlend').checked,name:custom?$('prof').value:name,base:$('base').value,key:$('key').value,auth:$('auth').value,model:$('mid').value,limit:+$('limit').value,steps:+$('steps').value,rpm:+$('rpm').value,context:+$('context').value,budget:+$('budget').value,showReason:$('showReason').checked,reportUsage:$('reportUsage').checked,temp:$('temp').value,stream:$('stream').checked,legacy:$('legacy').checked,prompt:$('instructions').value});
  $('save').onclick=async()=>{
    const d=values();
+   if(d.visionLive&&(!p.visionLive||p.base!==d.base||p.model!==d.model)&&!confirm('Autorizar o envio automático das vistas do Ultra ao modelo '+d.model+' neste perfil? Pode haver cobrança.'))return;
    if(caps?.output&&d.limit>caps.output)return toast('Saída acima do máximo informado pela API.');
    if((!$('steps').value||!Number.isSafeInteger(d.steps)||d.steps<0))return toast('Use um inteiro ou 0 para modo contínuo.');
    if((d.steps===0||d.steps>100)&&d.steps!==p.steps&&!confirm('Essa tarefa poderá continuar por muito tempo. O uso de modelos pagos gera custos. Salvar?'))return;

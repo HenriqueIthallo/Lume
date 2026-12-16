@@ -77,6 +77,10 @@ def render(d,kind):
             if kind=='mp4':
                 check(run([binary('ffmpeg'),'-v','error','-nostdin','-framerate','12','-i','f%04d.png','-c:v','libx264','-threads','2','-pix_fmt','yuv420p','-movflags','+faststart','giro.mp4'],180,cwd=d),'Falha ao codificar o vídeo.')
         except subprocess.TimeoutExpired:raise Notice('Tempo de renderização esgotado.')
+        if kind=='views':
+            files=[d/('view%d.png'%n) for n in range(3)]
+            check(all(f.is_file() and not f.is_symlink() and f.stat().st_size<=1024*1024 for f in files))
+            return [f.read_bytes() for f in files]
         out=d/{'bake':'baked.json','mp4':'giro.mp4','blend':'modelo.blend','png':'render.png'}[kind]
         check(out.is_file() and not out.is_symlink() and out.stat().st_size<=v.LIMIT)
         return out.read_bytes()

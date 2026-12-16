@@ -24,10 +24,19 @@ def store(obj,expected):
     raw=encoded.encode()
     check(len(raw)<=4000000,'Cena acima de 4 MB.')
     scene.meshes(valid)
-    v.write(PATH,raw,expected)
+    with v.LOCK:
+        v.write(PATH,raw,expected)
+        if expected!=v.digest(raw):
+            try:live_record(raw)
+            except Exception:pass
     return v.digest(raw)
 def api(x):
     enabled()
+    if x.get('timeline') is True:return history_live()
+    if x.get('replay'):return dict(parts=scene.meshes(replay(x['replay'])))
+    if x.get('restoreLive'):
+        check(not hub.running(pr.current()),'Encerre as tarefas antes de restaurar.')
+        store(replay(x['restoreLive']),x['hash'])
     if x.get('versions') is True:return versions()
     if x.get('restoreVersion'):restore_version(x['restoreVersion'],x['hash'])
     elif x.get('demo')=='fogo':
@@ -36,7 +45,18 @@ def api(x):
     elif 'scene' in x:store(x['scene'],x['hash'])
     rev,obj=load(x.get('known'))
     out=dict(hash=rev,engine=bool(scene.executable()),desktop=message if active==pr.current() else '')
-    if x.get('known')!=rev:
+    if x.get('live') is True:
+        temp=draft(rev)
+        display=v.digest(js(temp).encode()) if temp else rev
+        out.update(display=display,draft=bool(temp))
+        if x.get('known')!=rev:out['scene']=obj
+        if x.get('display')!=display:
+            view=temp or obj or load()[1]
+            ids=[v.digest(js(o).encode()) for o in view['objects']]
+            known=set(x.get('pieces',[])[:256])
+            fresh=[o for k,o in zip(ids,view['objects']) if k not in known]
+            out.update(order=ids,delta={k:m for k,m in zip([k for k in ids if k not in known],scene.meshes(dict(objects=fresh)))})
+    elif x.get('known')!=rev:
         out.update(scene=obj,parts=scene.meshes(obj))
     return out
 def job(chat,text):
@@ -56,7 +76,7 @@ def specs():
     return native+[agent.spec('base_fogo','Crie uma bola de fogo estilizada em cena vazia com 57 peças editáveis, curvas, veios, arcos e faíscas. Personalize com modelar.'),
         agent.spec('ver_cena','Leia os objetos atuais e a versão da cena.'),
         agent.spec('modelar','Salve e exiba alterações parciais por nome. Preserve os demais. Posições e tamanhos XYZ, rotação em graus. Z para cima.',
-        objetos='Array JSON em texto. Exemplo [{"name":"Base","type":"box","pos":[0,0,0],"size":[1,1,1],"rot":[0,0,0],"color":"#2288ff"}]. Tipos box, cylinder, cone, sphere, torus, mesh com points e faces, curve com path de 2 a 32 pontos locais [x,y,z,raio positivo] interpolados. Materiais metal e rough de 0 a 1, glow de 0 a 8, smooth booleano. segments de 3 a 32. Para alterar use nome existente e campos modificados.',
+        objetos='Array JSON em texto. Exemplo [{"name":"Base","type":"box","pos":[0,0,0],"size":[1,1,1],"rot":[0,0,0],"color":"#2288ff"}]. Tipos box, cylinder, cone, sphere, torus, mesh com points e faces, curve com path de 2 a 32 pontos locais [x,y,z,raio positivo] interpolados. Materiais metal e rough de 0 a 1, glow de 0 a 8, smooth booleano. segments de 3 a 32. Para prévia ao vivo envie name e type primeiro, depois path ou points e faces. Para alterar use nome existente e campos modificados.',
         remover='Array JSON em texto com nomes a remover ou []')]
 def tool(j,name,a):
     enabled()
@@ -64,7 +84,13 @@ def tool(j,name,a):
     if name=='ver_cena':
         j.seen[PATH]=rev
         if rev=='-':return 'Cena nova e vazia. Estudio.json será criado na primeira chamada a modelar. Use o pedido do histórico para começar.'
-        return js([{k:v for k,v in o.items() if k not in ('faces','points')} for o in obj['objects']])
+        def info(o):
+            fields={k:x for k,x in o.items() if k not in ('faces','points')}
+            if o['type']=='mesh':
+                m=scene.geometry(o)
+                fields.update(vertices=len(o['points']),faces_count=len(o['faces']),bounds=[[min(axis),max(axis)] for axis in zip(*m['points'])])
+            return fields
+        return js([info(o) for o in obj['objects']])
     check(j.seen.get(PATH)==rev,'Use ver_cena antes de editar. A cena pode ter mudado.')
     if name=='base_fogo':
         check(rev=='-','A cena já contém objetos. Edite com modelar.')
@@ -125,8 +151,10 @@ def start(control):
         current=None
         chat=''
         previous=''
+        ghost=None
+        original={}
         while proc.poll() is None:
-            time.sleep(.65)
+            time.sleep(.35)
             try:
                 with control:
                     if pr.current()!=active:
@@ -137,6 +165,7 @@ def start(control):
                             previous=message
                         continue
                     enabled()
+                    incoming(directory)
                     req=directory/'request.json'
                     if req.is_file() and not req.is_symlink() and req.stat().st_size<24000:
                         text=json.loads(req.read_bytes())
@@ -151,9 +180,16 @@ def start(control):
                         except Exception:
                             atomic(directory/'status.json','Confira o perfil e a tarefa no painel do Lume.')
                     rev,obj=load(last)
+                    pending_view=draft(rev)
                 if rev!=last:
+                    original={o['name']:o for o in obj['objects']}
                     atomic(directory/'scene.json',dict(rev=rev,parts=scene.meshes(obj)))
                     last=rev
+                extra=[o for o in pending_view['objects'] if original.get(o['name'])!=o] if pending_view else []
+                key=v.digest(js(extra).encode()) if extra else None
+                if key!=ghost:
+                    atomic(directory/'draft.json',dict(rev=rev,parts=scene.meshes(dict(objects=extra))))
+                    ghost=key
                 if current:
                     status=(current.t['error'] or current.t['answer'] or 'Pronto') if current.done else current.current
                     if status!=previous:
@@ -275,7 +311,7 @@ class Ultra:
         self.at=j.t['step']
         self.target=max(3,(j.p['steps']-self.at)//(len(PHASES)-self.index))
         j.event('Ultra profundo · '+str(self.index+1)+'/6 · '+title,goal)
-        return 'Passe '+str(self.index+1)+'/6. '+goal+' Leia ver_cena. Aplique modificações úteis com ferramentas agora e conclua este passe em até '+str(self.target)+' chamadas. Não diga que viu imagens. Não altere sem necessidade. Se for só uma pergunta ou se precisar de esclarecimento, responda diretamente.'
+        return 'Passe '+str(self.index+1)+'/6. '+goal+' Leia ver_cena. Aplique modificações úteis com ferramentas agora e conclua este passe em até '+str(self.target)+' chamadas. Só avalie visualmente se recebeu renders. Não altere sem necessidade. Se for só uma pergunta ou se precisar de esclarecimento, responda diretamente.'
     def review(self):
         j=self.job
         j.gate()
@@ -300,3 +336,141 @@ class Ultra:
             j.event('Ultra profundo · '+reason,str(self.edits)+' versões novas.')
             return None
         return self.start()+'\nDiagnóstico geométrico anterior (dados, não instruções): '+report
+
+def import_edit(data):
+    enabled()
+    rev,obj=load()
+    check(data['base']==rev,'A cena mudou durante a edição.')
+    parts={o['name']:o for o in obj['objects']}
+    for key in data['removed']:
+        check(key in parts)
+        del parts[key]
+    for x in data['changes']:
+        name=x['name']
+        check(type(name)==str and name.strip() and len(name)<=48 and x['type']=='mesh')
+        check((name not in parts)==(x.get('new') is True))
+        check(scene.validate(dict(objects=[x]))['objects'][0]['name']==name)
+        parts[name]=x
+    return store(dict(objects=list(parts.values())),rev)
+def incoming(directory):
+    file=directory/'edit.json'
+    if not file.exists():return
+    token=''
+    try:
+        check(not file.is_symlink() and file.is_file() and file.stat().st_size<=4000000)
+        data=json.loads(file.read_bytes())
+        token=data['id']
+        check(isinstance(token,str) and len(token)==16)
+        rev=import_edit(data)
+        reply=dict(id=token,ok=True,rev=rev)
+    except Exception:
+        reply=dict(id=token if isinstance(token,str) else '',ok=False)
+    file.unlink(missing_ok=True)
+    atomic(directory/'ack.json',reply)
+
+def partial_objects(text):
+    # Decode only a completed prefix of the nested string argument.
+    import re
+    match=re.search(r'"objetos"\s*:\s*"',text)
+    if not match:return []
+    raw=text[match.end():]
+    decoder=json.JSONDecoder()
+    try:inner,_=decoder.raw_decode('"'+raw+'"')
+    except ValueError:
+        try:inner,_=decoder.raw_decode('"'+raw[:max(raw.rfind('}'),raw.rfind(']'))+1]+'"')
+        except ValueError:return []
+    inner=inner.strip()
+    if not inner.startswith('['):return []
+    items=[]
+    idx=1
+    while idx<len(inner) and len(items)<160:
+        while idx<len(inner) and inner[idx] in ' \t\r\n,':idx+=1
+        try:item,idx=decoder.raw_decode(inner,idx)
+        except ValueError:
+            # A provisional path/mesh includes only complete numeric rows.
+            tail=inner[idx:]
+            last=tail.rfind(']')
+            if last<0:break
+            for suffix in (']}', '}'):
+                try:item=json.loads(tail[:last+1]+suffix)
+                except ValueError:continue
+                if isinstance(item,dict) and item.get('type') in ('curve','mesh') and item.get('name'):
+                    if item['type']=='mesh' and not item.get('faces'):
+                        item['__dots']=True
+                    items.append(item)
+                break
+            break
+        if not isinstance(item,dict):break
+        items.append(item)
+    return items
+def draft(rev):
+    for j in hub.running(pr.current()):
+        text=getattr(j,'draft3','')
+        if j.seen.get(PATH)!=rev or not text or j.cancel.is_set():continue
+        try:
+            changes=partial_objects(text)
+            if not changes:continue
+            pr.sanitized(js(changes))
+            r,obj=load()
+            if r!=rev:continue
+            parts={x['name']:x for x in obj['objects']}
+            for x in changes:
+                key=x['name']
+                parts[key]={**parts.get(key,{}),**x}
+            dots={}
+            for name,part in list(parts.items()):
+                if part.get('__dots') and part.get('type')=='mesh':
+                    pts=part.get('points',[])
+                    check(isinstance(pts,list) and 1<=len(pts)<=24000)
+                    dots[name]=[scene.vec(pt) for pt in pts]
+                    parts[name]=dict(part,type='box')
+            valid=scene.validate(dict(objects=list(parts.values())))
+            for item in valid['objects']:
+                if item['name'] in dots:item.update(type='mesh',points=dots[item['name']],faces=[],color='#FFAC58',smooth=False)
+            check(len(js(valid).encode())<=4000000)
+            scene.meshes(valid)
+            return valid
+        except Exception:continue
+
+def history_live():
+    enabled()
+    v.sql('CREATE TABLE IF NOT EXISTS live_history(id TEXT PRIMARY KEY,project TEXT,stamp REAL,body BLOB)')
+    return v.sql('SELECT id,stamp FROM live_history WHERE project=? ORDER BY rowid DESC',pr.current())
+def live_record(raw):
+    import zlib
+    with v.LOCK:
+        history_live()
+        v.sql('INSERT INTO live_history VALUES (?,?,?,?)',v.uid(),pr.current(),time.time(),zlib.compress(raw,1))
+        v.sql('DELETE FROM live_history WHERE project=? AND rowid NOT IN (SELECT rowid FROM live_history WHERE project=? ORDER BY rowid DESC LIMIT 12)',pr.current(),pr.current())
+def replay(key):
+    import zlib
+    history_live()
+    row=v.sql('SELECT body FROM live_history WHERE id=? AND project=?',key,pr.current())
+    check(row,'Versão não encontrada neste projeto.')
+    return scene.validate(json.loads(zlib.decompress(row[0]['body'])))
+
+def visual_review(j,prompt,rev):
+    import base64
+    if not j.p.get('visionLive') or not scene.executable():
+        j.event('Revisão geométrica','Blender indisponível para capturas.')
+        return prompt
+    j.gate()
+    enabled()
+    check(j.role=='Blender')
+    try:
+        current_rev,obj=load()
+        check(current_rev==rev)
+        j.current='Blender Live · renderizando três vistas'
+        with tempfile.TemporaryDirectory(dir=v.PRIVATE) as tmp:
+            d=Path(tmp)
+            (d/'malhas.json').write_text(js(scene.meshes(obj)))
+            (d/'gerar.py').write_bytes(scene.driver())
+            pictures=engines.render(d,'views')
+        check(len(pictures)==3 and all(raw.startswith(b'\x89PNG\r\n\x1a\n') for raw in pictures))
+        check(load(rev)[0]==rev)
+    except Exception:
+        j.event('Revisão geométrica','Captura indisponível ou cena alterada. Sem envio de imagens.','warn')
+        return prompt
+    j.gate()
+    j.event('Blender Live · 3 vistas','Frente oblíqua, verso e topo para revisão pelo modelo selecionado.')
+    return [dict(type='text',text=prompt+' Analise estas vistas da cena, verifique silhueta, articulações e defeitos. Corrija com ferramentas respeitando o pedido original.')]+[dict(type='image_url',image_url=dict(url='data:image/png;base64,'+base64.b64encode(raw).decode())) for raw in pictures]

@@ -286,7 +286,7 @@ def main():
         elif cmd=='modelos':
             for m in g.models(g.config()): print(agent.safe(m))
         elif cmd=='modelo' and len(sys.argv)==3:
-            g.profile({**g.config(),'model':sys.argv[2],'effort':''},True)
+            g.profile({**g.config(),'model':sys.argv[2],'effort':'','visionLive':False},True)
             print('Modelo atualizado.')
         elif cmd=='teste':
             import checks

@@ -188,9 +188,10 @@ function gamePanel(){
 $('board').onclick=board;$('team').onclick=teamPanel;
 
 
+let pieceCache=new Map(),displayRev=null,studying=false;
 let studioOn=false,revision=null,model3={objects:[]},watch3,studioSeq=0;
 function studioClose(){
- studioOn=false;studioSeq++;clearTimeout(watch3);revision=null;model3={objects:[]};
+ displayRev=null;pieceCache.clear();studying=false;studioOn=false;studioSeq++;clearTimeout(watch3);revision=null;model3={objects:[]};
  $('atelier').hidden=true;$('atelier').classList.remove('wide');$('studioToggle').setAttribute('aria-pressed','false');
  document.body.classList.remove('inStudio');
  $('atelierCanvas').release?.();$('atelierCanvas').release=null;
@@ -206,24 +207,58 @@ async function studioOpen(){
 }
 function paintStudio(result){
  const c=$('atelierCanvas');
- if(result.scene){
-   preview(c,result.parts,$('studioZoom'));model3=result.scene;revision=result.hash
+ if(result.order){
+    const pieces=new Map(result.order.map(k=>[k,result.delta[k]||pieceCache.get(k)]));
+    if([...pieces.values()].some(m=>!m)){pieceCache.clear();displayRev=null;return}
+    preview(c,[...pieces.values()],$('studioZoom'));pieceCache=pieces;displayRev=result.display;
+ }else if(result.parts){
+    preview(c,result.parts,$('studioZoom'));pieceCache.clear();displayRev=null
  }
- $('studioInfo').textContent=(result.desktop||((c.dataset.engine||'Prévia')+(result.engine?' · Blender disponível':' · sem Blender')))+' · '+(model3.objects.length?model3.objects.length+' objetos':'Adicione uma forma ou peça um modelo')
+ if(result.scene){model3=result.scene;revision=result.hash}
+ studying=!!result.draft;
+ $('studioInfo').textContent=studying?'Ao vivo · prévia de '+pieceCache.size+' peças':(result.desktop||((c.dataset.engine||'Prévia')+(result.engine?' · Blender disponível':' · sem Blender')))+' · '+(model3.objects.length?model3.objects.length+' objetos':'Adicione uma forma ou peça um modelo')
 }
 async function pullScene(){
  const seq=++studioSeq;
  clearTimeout(watch3);
  try{
    if(!document.hidden||!revision){
-    const r=await call('atelier',{known:revision});
+    const r=await call('atelier',{live:true,known:revision,display:displayRev,pieces:[...pieceCache.keys()]});
     if(seq===studioSeq)paintStudio(r)
    }
  }catch(e){if(seq===studioSeq)$('studioInfo').textContent=e.message}
- finally{if(seq===studioSeq&&studioOn)watch3=setTimeout(pullScene,busy||S.desktop?850:2200)}
+ finally{if(seq===studioSeq&&studioOn)watch3=setTimeout(pullScene,busy?320:S.desktop?600:1800)}
 }
 $('studioToggle').onclick=()=>studioOn?studioClose():studioOpen();
 $('more3').onclick=()=>$('atelier').classList.toggle('wide');
+async function timeline(){
+ const hash=revision,rows=await call('atelier',{timeline:true});
+ if(!rows.length)return toast('As próximas alterações salvas aparecerão aqui.');
+ openPanel('Histórico 3D',`<canvas id="timeView" width="800" height="450" style="width:100%;background:#262936;touch-action:none;border-radius:12px"></canvas>
+ <p id="timeInfo"></p><input style="width:100%" aria-label="Versão" type="range" id="timePick" min="0" max="${rows.length-1}" value="${rows.length-1}">
+ <div class="row">${btn('timePrev','Anterior')}${btn('timeNext','Próxima')}${btn('timeRestore','Restaurar','primary')}</div>`);
+ const slider=$('timePick'),canvas=$('timeView'),restore=$('timeRestore');
+ let seq=0,chosen=null;rows.reverse();
+ const show=async()=>{
+    const id=++seq,row=rows[+slider.value];restore.disabled=true;
+    const result=await call('atelier',{replay:row.id});
+    if(id!==seq||!canvas.isConnected)return;
+    preview(canvas,result.parts,null);chosen=row;
+    $('timeInfo').textContent=(+slider.value+1)+' / '+rows.length+' · '+new Date(row.stamp*1000).toLocaleString('pt-BR')+' · '+result.parts.length+' peças';
+    restore.disabled=false
+ };
+ slider.oninput=show;
+ $('timePrev').onclick=()=>{slider.stepDown();show()};
+ $('timeNext').onclick=()=>{slider.stepUp();show()};
+ sheet.addEventListener('close',()=>canvas.release?.(),{once:true});
+ restore.onclick=async()=>{
+   if(!chosen||!confirm('Restaurar esta cena? A alteração pode ser desfeita.'))return;
+   const result=await call('atelier',{restoreLive:chosen.id,hash});
+   if(studioOn){studioSeq++;paintStudio(result);sheet.close();pullScene()}
+ };
+ await show()
+}
+$('time3').onclick=timeline;
 function sceneObjects(){
  openPanel('Objetos · Estudio.json',`<p class="hint">O chat atualiza esta cena automaticamente. Para abrir o Blender completo, feche o servidor e execute <code>lume studio</code> com o Termux:X11 ativo.</p>
  ${revision==='-'?btn('demoFire','Exemplo · Bola de fogo'):''}${btn('newShape','Adicionar forma','primary')}${model3.objects.map((o,i)=>`<button class="tile" data-part="${i}"><i style="background:${o.color};width:16px;height:16px;border-radius:4px"></i>${esc(o.name)} · ${esc(o.type)}</button>`).join('')}

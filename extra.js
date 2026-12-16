@@ -177,7 +177,8 @@ function preview(canvas,items,slider=$('zoom')){
    for(const f of m.faces)count+=f.length-2
  }
  const mid=lo.map((x,i)=>(x+hi[i])/2),scale=2/(Math.hypot(...hi.map((x,i)=>x-lo[i]))||1);
- const tri=new Float32Array(count*36);
+ const dots=items.filter(m=>!m.faces.length).flatMap(m=>m.points);
+ const tri=new Float32Array(count*36+dots.length*12);
  let k=0;
  for(const m of items){
    const points=m.points.map(p=>p.map((x,i)=>(x-mid[i])*scale)),rgb=[1,3,5].map(i=>parseInt(m.color.slice(i,i+2),16)/255);
@@ -188,6 +189,7 @@ function preview(canvas,items,slider=$('zoom')){
     for(const index of [f[0],f[i-1],f[i]]){tri.set(points[index],k);tri.set(m.normals?.[index]||n.map(q=>q/len),k+3);tri.set(rgb,k+6);tri.set([m.metal??.06,m.rough??.4,m.glow||0],k+9);k+=12}
    }
  }
+ for(const p of dots){tri.set(p.map((x,i)=>(x-mid[i])*scale),k);tri.set([0,0,1,1,.55,.2,0,.6,1],k+3);k+=12}
  let gl=canvas.getContext('webgl',{antialias:true,alpha:true,depth:true});
  if(!gl?.createShader)gl=null;
  let render,free=()=>{},frame=0,last=0,prev=null;
@@ -200,7 +202,7 @@ function preview(canvas,items,slider=$('zoom')){
   }
   shader(gl.VERTEX_SHADER,`attribute vec3 pos,norm,tint,surface;uniform vec4 r;uniform vec2 size;varying mediump vec3 col;
   vec3 turn(vec3 a){float v=dot(a.xy,r.yx);return vec3(a.x*r.x-a.y*r.y,a.z*r.z-v*r.w,v*r.z+a.z*r.w);}
-  void main(){vec3 q=turn(pos);gl_Position=vec4(q.xy*size,-q.z*.8,1.);vec3 N=turn(norm);float diffuse=abs(dot(N,vec3(-.45,.7,.55)));float rim=pow(max(0.,1.-abs(N.z)),3.);float spec=pow(abs(dot(N,vec3(-.23,.38,.89))),mix(78.,5.,surface.y));col=tint*(.43+.63*diffuse+.49*sqrt(surface.z))+mix(vec3(1.),tint,surface.x)*spec*(.2+.65*surface.x)+vec3(.16,.18,.22)*rim;}`);
+  void main(){vec3 q=turn(pos);gl_PointSize=5.;gl_Position=vec4(q.xy*size,-q.z*.8,1.);vec3 N=turn(norm);float diffuse=abs(dot(N,vec3(-.45,.7,.55)));float rim=pow(max(0.,1.-abs(N.z)),3.);float spec=pow(abs(dot(N,vec3(-.23,.38,.89))),mix(78.,5.,surface.y));col=tint*(.43+.63*diffuse+.49*sqrt(surface.z))+mix(vec3(1.),tint,surface.x)*spec*(.2+.65*surface.x)+vec3(.16,.18,.22)*rim;}`);
   shader(gl.FRAGMENT_SHADER,'precision mediump float; varying mediump vec3 col; void main(){gl_FragColor=vec4(col,1.);}');
   gl.linkProgram(pg);if(!gl.getProgramParameter(pg,gl.LINK_STATUS))throw Error('Falha ao iniciar WebGL.');
   gl.useProgram(pg);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
@@ -213,12 +215,12 @@ function preview(canvas,items,slider=$('zoom')){
       if(canvas.width!==width)canvas.width=width
     }
     gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-    z*=Math.min(1,canvas.width/canvas.height);gl.uniform4f(rot,co,si,ct,st);gl.uniform2f(size,z*canvas.height/canvas.width,z);gl.drawArrays(gl.TRIANGLES,0,count*3)
+    z*=Math.min(1,canvas.width/canvas.height);gl.uniform4f(rot,co,si,ct,st);gl.uniform2f(size,z*canvas.height/canvas.width,z);gl.drawArrays(gl.TRIANGLES,0,count*3);if(dots.length)gl.drawArrays(gl.POINTS,count*3,dots.length)
   };
   free=()=>{gl.deleteBuffer(buf);gl.deleteProgram(pg)}
  }else{
   const ctx=canvas.getContext('2d'),colors=[];if(canvas.style)canvas.style.objectFit='contain';
-  for(let i=0;i<tri.length;i+=36)colors.push('rgb('+[6,7,8].map(q=>Math.round(tri[i+q]*235)).join(',')+')');
+  for(let i=0;i<count*36;i+=36)colors.push('rgb('+[6,7,8].map(q=>Math.round(tri[i+q]*235)).join(',')+')');
   render=(co,si,ct,st,z)=>{
     const faces=[],step=prev?Math.max(1,Math.ceil(count/1400)):1;
     for(let i=0;i<count;i+=step){
@@ -231,6 +233,8 @@ function preview(canvas,items,slider=$('zoom')){
     }
     ctx.clearRect(0,0,800,450);faces.sort((a,b)=>a[0]-b[0]);
     for(const [,i,x,y,u,v,r,s] of faces){ctx.fillStyle=colors[i];ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);ctx.lineTo(r,s);ctx.fill()}
+    ctx.fillStyle='#ffac58';
+    for(let i=count*36;i<tri.length;i+=12)ctx.fillRect(398+225*z*(tri[i]*co-tri[i+1]*si),223+225*z*((tri[i]*si+tri[i+1]*co)*st-tri[i+2]*ct),4,4)
   }
  }
  canvas.dataset.engine=gl?'WebGL':'Canvas';

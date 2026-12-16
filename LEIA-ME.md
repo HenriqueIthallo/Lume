@@ -1,4 +1,14 @@
-# Lume 3.3.0 para Termux
+# Lume 3.4.0 para Termux
+
+## Blender Live
+
+Abra **Blender Live** no navegador e peça um modelo. Com streaming de ferramentas, a prévia exibe peças completas, trechos de curvas e pontos de malha assim que há coordenadas válidas. As prévias são temporárias. Só a operação validada grava a cena. O navegador recebe as peças alteradas e redesenha a cena. Se o provedor agrupar os argumentos, a atualização pode aparecer de uma só vez. Abra **Histórico** para girar, comparar e restaurar até 12 gravações recentes do editor por projeto. A restauração exige tarefas encerradas.
+
+Para usar a aplicação gráfica, selecione o projeto antes de iniciar `DISPLAY=:1 lume studio` com o Termux:X11 ativo. O painel lateral N → Lume controla a sincronização. Durante a geração o Blender desenha um contorno laranja provisório. Ao salvar, substitui apenas as malhas alteradas da coleção ao vivo. Salve seu arquivo .blend antes de encerrar.
+
+Para editar nos dois sentidos, marque **Enviar malhas editadas ao Lume** antes de começar. Volte ao modo Objeto após modificar a malha. O Lume pode receber vértices, faces, transformações, cor básica, metal, rugosidade e emissão do primeiro material, novas malhas e exclusões. A geometria volta em coordenadas globais. Use nomes curtos e únicos e deixe ao menos uma peça. Não há sincronização completa de modificadores, rigs, animação, UV, nós ou texturas. Separe a coleção antes de edições que deseja manter só no Blender. Em conflito, separe para preservar sua versão ou recarregue a cena do Lume.
+
+No perfil, **Ultra · enviar 3 vistas da cena ao modelo com visão** vem desligado. Ative somente se o provedor aceitar imagens. Quando houver outro passe após as etapas 1, 3 e 5, o Blender local pode renderizar três ângulos e enviá-los com o próximo pedido. Pode consumir tempo, dados e tokens. Se a captura falhar, a revisão continua por geometria. Se a API recusar as imagens, desligue a opção e retome.
 
 ## Ultra profundo
 
@@ -6,7 +16,7 @@ Abra o perfil do modelo e escolha **Detalhe da modelagem → Ultra profundo**. R
 
 Abra o painel Blender na sessão do modelo e peça o refinamento. No terminal, use `lume qualidade ultra` e depois `lume modelar "Refine mantendo a silhueta e as cores"`. Volte com `lume qualidade detalhado`.
 
-O estúdio trabalha em até seis passes. Revisa estrutura, encaixes, formas secundárias, detalhes finos, materiais e acabamento. Após cada passe, compara versões, mede a geometria e indica possíveis peças isoladas ou coincidentes. A análise é geométrica, sem envio de imagens. O agente pode parar antes se não iniciar edições, após duas revisões seguidas sem versão inédita ou ao atingir os limites. Pode levar tempo e consumir muitas chamadas. Pause ou interrompa pelo painel.
+O estúdio trabalha em até seis passes. Revisa estrutura, encaixes, formas secundárias, detalhes finos, materiais e acabamento. Após cada passe, compara versões, mede a geometria e indica possíveis peças isoladas ou coincidentes. Por padrão, a análise é geométrica. O agente pode parar antes se não iniciar edições, após duas revisões seguidas sem versão inédita ou ao atingir os limites. Pode levar tempo e consumir muitas chamadas. Pause ou interrompa pelo painel.
 
 Em **Blender → Objetos → Versões do Ultra**, restaure uma das oito versões mais recentes do projeto, incluindo a cena de partida quando disponível. A restauração exige tarefas encerradas no projeto e pode ser desfeita. O limite global por cena é de 256 peças, 64 mil faces, 105 mil vértices, 130 mil triângulos e 4 MB de JSON. Os limites por malha individual continuam valendo.
 
@@ -58,7 +68,7 @@ Para a interface completa, instale o [aplicativo Android Termux:X11](https://git
     termux-x11 :1 &
     DISPLAY=:1 lume studio
 
-No Blender abra a barra lateral com N e escolha Lume. Envie pedidos pelo painel ou pelo navegador. A sincronização vai do projeto aberto na inicialização para uma coleção do Blender e pausa ao trocar de projeto. Para vincular outra sessão, salve e reinicie o estúdio nela. Antes de modificar manualmente uma coleção, separe-a pelo painel. Edições manuais ficam no .blend e não voltam para o JSON. Versões anteriores ficam ocultas e podem consumir memória. Salve o .blend antes de encerrar. O modo gráfico pode exigir muita memória e usa renderização por software no Debian.
+No Blender abra a barra lateral com N e escolha Lume. Envie pedidos pelo painel ou pelo navegador. A sincronização vai do projeto aberto na inicialização para uma coleção do Blender e pausa ao trocar de projeto. Para vincular outra sessão, salve e reinicie o estúdio nela. Marque a opção de retorno para compartilhar as edições de malha com a sessão. Salve o .blend antes de encerrar. O modo gráfico pode exigir muita memória e usa renderização por software no Debian.
 
 ## Instalar ou atualizar a versão 2
 
