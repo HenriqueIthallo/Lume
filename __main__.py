@@ -1,0 +1,235 @@
+"""Lume · Python zip application for Termux."""
+import sys,os,stat,shutil,shlex,zipfile,tempfile,subprocess,secrets,threading,json,base64,time,fcntl,getpass
+from pathlib import Path
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+import vault as v, gateway as g, agent, rate, extension, projects as pr, releases
+from vault import check,Notice,js
+
+APP=Path(sys.argv[0]).absolute()
+def install():
+    prefix=Path(os.environ.get('PREFIX',sys.prefix))
+    binary=prefix/'bin'/'lume'
+    check(not binary.is_symlink() and (not binary.exists() or b'# Lume launcher' in binary.read_bytes()[:300]),'Já existe outro comando lume.')
+    check(not v.PRIVATE.is_symlink() and not v.WORK.is_symlink(),'Instalação bloqueada. Pasta com link.')
+    v.PRIVATE.mkdir(exist_ok=True,mode=0o700)
+    dest=v.PRIVATE/'lume.pyz'
+    with zipfile.ZipFile(APP) as z:
+        check(z.testzip() is None,'Pacote corrompido.')
+    def atomic(file,data):
+        with tempfile.NamedTemporaryFile(dir=file.parent,delete=False) as f:
+            f.write(data)
+        os.chmod(f.name,0o700)
+        os.replace(f.name,file)
+    blob=APP.read_bytes()
+    releases.package_info(blob)
+    if dest.is_file() and dest.read_bytes()!=blob:
+        atomic(v.PRIVATE/'previous.pyz',dest.read_bytes())
+    atomic(dest,blob)
+    shell=prefix/'bin'/'sh'
+    if not shell.exists(): shell=Path('/bin/sh')
+    atomic(binary,(f'#!{shell}\n# Lume launcher\nexec {shlex.quote(sys.executable)} -I {shlex.quote(str(dest))} "$@"\n').encode())
+    print('Lume instalado. Digite lume para abrir ou lume chat para o terminal.')
+
+job=None
+control=threading.RLock()
+token=secrets.token_urlsafe(32)
+def active(): return job and not job.done
+def status():
+    return dict(**g.public(),**pr.settings(),version=releases.VERSION,quota=rate.meter() if rate.matches(g.config()) else None,chats=v.chats(),running=job.chat if active() else '')
+def api(op,x):
+    global job
+    path=x.get('path','')
+    chat=x.get('chat','')
+    if op=='status': return status()
+    if op=='poll': return dict(**job.state(),quota=rate.meter() if rate.matches(job.p) else None) if job else {}
+    if op=='quota': return rate.meter() if rate.matches(g.config()) else None
+    if op=='turns': return v.history(chat,300)
+    if op=='models': return g.models(g.profile(x))
+    if op=='files':
+        return dict(files=v.files(),edits=v.sql('SELECT path,stamp,after FROM edits WHERE project=? ORDER BY rowid DESC',pr.current()))
+    if op=='download': return v.archive() if not path else v.read(path)
+    if op=='open':
+        a=v.read(path)
+        check(len(a)<=512000,'Use o download para arquivos acima de 512 kB.')
+        return dict(text=agent.as_text(a),hash=v.digest(a))
+    with control:
+        if op in ('stop','decide','pause'):
+            check(active() and job.id==x['id'],'Tarefa já encerrada.')
+            if op=='stop': job.stop()
+            elif op=='pause':
+                if x.get('paused'): job.paused.set()
+                else: job.paused.clear()
+            else: job.decide(x['request'],x['ok'])
+            return {}
+        check(not active(),'Aguarde ou interrompa a tarefa atual.')
+        if op=='start':
+            job=agent.Job(chat,x['prompt'],x['mode'],x.get('web') is True,x.get('images'))
+            threading.Thread(target=job.run,daemon=True).start()
+            return dict(chat=job.chat,id=job.id)
+        if op=='save':
+            g.profile(x,True)
+            return status()
+        if op=='remove':
+            db=v.get('providers',{})
+            db.pop(x['name'],None)
+            v.put('providers',db)
+            if v.get('active')==x['name']: v.put('active','SandBase')
+            return status()
+        if op in ('forget','rename'): check(any(c['id']==chat for c in v.chats()))
+        if op=='switch':
+            pr.select(x['name'],x.get('create') is True)
+            job=None
+            return status()
+        if op=='forget':
+            v.forget(chat)
+            if job and job.chat==chat: job=None
+        elif op=='rename':
+            check(x['title'].strip())
+            v.sql('UPDATE chats SET title=? WHERE id=?',x['title'].strip()[:80],chat)
+        elif op=='undo': v.undo(path)
+        elif op=='upload': v.write(path,base64.b64decode(x['data'],validate=True),'-')
+        elif op=='edit': v.write(path,x['text'].encode(),x['hash'])
+        elif op=='delete': v.write(path,None,x['hash'])
+        else: return extension.response(op,x)
+        return {}
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self,*args): pass
+    def handle(self):
+        self.request.settimeout(20)
+        try: super().handle()
+        except (ConnectionError,TimeoutError): pass
+    def respond(self,code,data,typ='application/json; charset=utf-8'):
+        if not isinstance(data,bytes): data=js(data).encode()
+        self.send_response(code)
+        self.send_header('Cache-Control','no-store')
+        self.send_header('Content-Type',typ)
+        self.send_header('Content-Length',str(len(data)))
+        self.send_header('X-Content-Type-Options','nosniff')
+        self.send_header('Referrer-Policy','no-referrer')
+        self.send_header('Cross-Origin-Resource-Policy','same-origin')
+        self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; object-src 'none'")
+        if typ=='application/octet-stream': self.send_header('Content-Disposition','attachment')
+        self.end_headers()
+        self.wfile.write(data)
+    def do_GET(self):
+        if self.headers.get('Host')!=host: return self.respond(403,{})
+        if self.path not in assets: return self.respond(404,{})
+        self.respond(200,*assets[self.path])
+    def do_POST(self):
+        if (self.headers.get('Host')!=host or self.headers.get('Origin')!='http://'+host or
+            not secrets.compare_digest(self.headers.get('Authorization','').encode(),('Bearer '+token).encode()) or
+            self.headers.get('Content-Type')!='application/json' or not self.path.startswith('/api/')):
+            return self.respond(403,dict(error='Sessão inválida. Use o link atual do Termux.'))
+        try:
+            n=int(self.headers.get('Content-Length',0))
+            check(0<n<34000000,'Tamanho inválido.')
+            obj=json.loads(self.rfile.read(n))
+            op=self.path[5:]
+            if op=='stream':
+                target=job
+                check(target and obj.get('id')==target.id)
+                try: extension.stream(self,target)
+                except (OSError,TimeoutError): pass
+                return
+            with control:
+                scope=self.headers.get('X-Lume-Project')
+                if scope and op not in ('status','quota'):
+                    check(scope==base64.b64encode(pr.current().encode()).decode(),'Projeto alterado em outra aba. Recarregue.')
+                r=api(op,obj)
+            data=r if isinstance(r,bytes) else js(r).encode()
+        except Exception as e:
+            return self.respond(400,dict(error=agent.explain(e)))
+        self.respond(200,data,'application/octet-stream' if isinstance(r,bytes) else 'application/json; charset=utf-8')
+
+def serve(auto):
+    global host,assets
+    with zipfile.ZipFile(APP) as z:
+        assets={'/':(z.read('index.html'),'text/html; charset=utf-8'),
+                '/extra.js':(z.read('extra.js'),'text/javascript; charset=utf-8'),
+                '/ui.js':(z.read('ui.js'),'text/javascript; charset=utf-8'),
+                '/ui.css':(z.read('ui.css'),'text/css; charset=utf-8')}
+    with ThreadingHTTPServer(('127.0.0.1',0),Handler) as srv:
+        host='127.0.0.1:'+str(srv.server_port)
+        link='http://'+host+'/#'+token
+        print('\n  ✳  Lume  /  '+agent.safe(g.config()['name'])+'\n  Abra no navegador do celular. Não compartilhe o link.\n\n  '+link+'\n\n  Ctrl+C encerra o servidor.\n',flush=True)
+        opener=Path(sys.prefix)/'bin'/'termux-open-url'
+        if auto and opener.is_file():
+            try: subprocess.Popen([str(opener),link],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            except OSError: pass
+        try: srv.serve_forever()
+        finally:
+            if active(): job.stop()
+
+def terminal():
+    print('Lume · /novo /arquivos /historico /abrir N /modo chat|read|work /web /sair')
+    mode='work'
+    web=False
+    chat=''
+    while True:
+        s=input(f'\n{mode}{" + web" if web else ""} › ').strip()
+        if not s: continue
+        if s=='/sair': return
+        if s=='/novo': chat=''; continue
+        if s=='/arquivos':
+            for i in v.files(): print(agent.safe(i['path']),i['size'])
+            continue
+        if s=='/historico':
+            for n,c in enumerate(v.chats(),1): print(n,agent.safe(c['title']))
+            continue
+        if s.startswith('/abrir '):
+            try:
+                chat=v.chats()[int(s.split()[1])-1]['id']
+                for t in v.history(chat,5): print('›',agent.safe(t['user']),'\n',agent.safe(t['answer'] or t['error']))
+            except (IndexError,ValueError): print('Número inválido.')
+            continue
+        if s in ['/modo read','/modo chat','/modo work']: mode=s.split()[1]; continue
+        if s=='/web': web=not web; continue
+        try:
+            j=agent.Job(chat,s,mode,web,terminal=True)
+            chat=j.chat
+            j.run()
+            print('' if j.phase else agent.safe(j.t['answer']),agent.safe(j.t['error']))
+        except Notice as e: print(e)
+def main():
+    os.umask(0o077)
+    cmd=sys.argv[1] if len(sys.argv)>1 else 'web'
+    if cmd=='instalar': return install()
+    if cmd in ('--help','ajuda','-h'):
+        with zipfile.ZipFile(APP) as z: print(z.read('LEIA-ME.md').decode())
+        return
+    v.init()
+    with open(v.PRIVATE/'session.lock','a') as lock:
+        try: fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except OSError as e:
+            import errno
+            if e.errno in (errno.ENOSYS,errno.EOPNOTSUPP):
+                try: fcntl.lockf(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                except OSError: raise Notice('Não foi possível reservar a sessão privada do Lume.')
+            else: raise Notice('Lume já aberto. Use o link do outro terminal ou encerre com Ctrl+C.')
+        if cmd in ('web','manual'): serve(cmd=='web')
+        elif cmd=='chat': terminal()
+        elif cmd=='chave':
+            key=getpass.getpass('Chave SandBase (oculta) › ').strip()
+            check(key,'Cancelado.')
+            g.profile({**g.DEFAULT,'key':key},True)
+            print('SandBase configurada na rota gratuita.')
+        elif cmd=='limite':
+            meter=rate.meter()
+            print(f"SandBase · {meter['used']}/30 nos últimos 60 s · próxima chamada em {meter['wait']} s")
+        elif cmd=='modelos':
+            for m in g.models(g.config()): print(agent.safe(m))
+        elif cmd=='modelo' and len(sys.argv)==3:
+            g.profile({**g.config(),'model':sys.argv[2]},True)
+            print('Modelo atualizado.')
+        elif cmd=='teste':
+            import checks
+            checks.local()
+        else: extension.cli(cmd,sys.argv[2:])
+
+if __name__=='__main__':
+    try: main()
+    except (KeyboardInterrupt,EOFError): print('\nLume encerrado.')
+    except Exception as e:
+        print(agent.explain(e),file=sys.stderr)
+        sys.exit(1)

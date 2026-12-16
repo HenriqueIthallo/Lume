@@ -1,0 +1,309 @@
+'use strict';
+const $=s=>document.getElementById(s), panel=$('panel'), sheet=$('sheet'), scrollbox=$('scroll');
+const icons={
+roblox:'M5 1 23 5 19 23 1 19ZM10 9l5 1-1 5-5-1Z',box:'M12 2 2 7v10l10 5 10-5V7zM2 7l10 5 10-5M12 12v10',
+menu:'M3 6h18M3 12h13M3 18h18',down:'m6 9 6 6 6-6',right:'m9 6 6 6-6 6',compose:'M11 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-6M16 5l3 3M10 11l8-8a2.12 2.12 0 0 1 3 3l-8 8-4 1Z',
+pulse:'M2 12h5l3-9 4 18 3-9h5',code:'m7 7-5 5 5 5m10-10 5 5-5 5M14 4 10 20',scan:'M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3M8 12l3 3 5-6',
+list:'m3 6 1 1 2-2m-3 7 1 1 2-2m-3 7 1 1 2-2M10 6h11M10 12h11m-11 6h11',globe:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M2 12h20M12 2C6 7 6 17 12 22 18 17 18 7 12 2',
+key:'M14 14a6 6 0 1 0-4-4l-8 8v4h4v-3h3v-3h3ZM16 8h.1',plus:'M12 4v16M4 12h16',up:'M12 20V4m-7 7 7-7 7 7',close:'m5 5 14 14M19 5 5 19',stop:'M6 6h12v12H6z',
+spark:'M12 2v20M2 12h20M5 5l14 14M5 19 19 5',shield:'M12 2 3 6v5q1 8 9 11 8-3 9-11V6ZM8 12l3 3 5-6',folder:'M3 5h6l2 2h10v13H3zM3 10h18',copy:'M9 9h12v12H9zM15 5V3H3v12h2',
+chat:'M21 15a3 3 0 0 1-3 3H9l-6 4V6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3Z',moon:'M21 14A9 9 0 1 1 10 3a8 8 0 0 0 11 11Z',file:'M5 2h9l5 5v15H5zM14 2v6h5M9 13h6m-6 4h6',download:'M12 2v13m-5-5 5 5 5-5M4 15v6h16v-6',retry:'M3 4v6h6M3 10a9 9 0 1 1 1 7'};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ico=(name,size=21)=>`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[name]}"/></svg>`;
+document.querySelectorAll('[data-i]').forEach(e=>e.innerHTML=ico(e.dataset.i));
+let S,chat='',turns=[],busy=false,current=null,images=[],timer,updating=false,jobTimer,view='',shown='',actionId='',lastRender=0;
+const secret=location.hash.slice(1)||sessionStorage.getItem('lume');
+if(secret)sessionStorage.setItem('lume',secret);
+history.replaceState(null,'',location.pathname);
+function theme(dark){document.documentElement.classList.toggle('dark',dark);document.querySelector('meta[name="theme-color"]').content=dark?'#10121a':'#f7f8fc'}
+theme((localStorage.getItem('theme')||'light')==='dark');
+function toast(msg){
+ let e=$('toast');(sheet.open?sheet:document.body).append(e);e.textContent=msg;e.hidden=false;clearTimeout(timer);timer=setTimeout(()=>e.hidden=true,4100)
+}
+function err(e){toast(e.message||String(e))}
+window.addEventListener('unhandledrejection',e=>{e.preventDefault();err(e.reason)});
+async function call(action,data={},binary=false){
+ const r=await fetch('/api/'+action,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+secret,'X-Lume-Project':S?btoa(unescape(encodeURIComponent(S.project))):''},body:JSON.stringify(data)});
+ if(r.ok&&binary)return r.blob();
+ const obj=await r.json();
+ if(!r.ok)throw new Error(obj.error);
+ return obj
+}
+function saveFile(name,blob){
+ const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download=name.split('/').pop();link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+}
+async function download(path=''){saveFile(path||'Projeto-Lume.zip',await call('download',{path},true))}
+function openPanel(title,html,id=''){
+ view=id;$('title').textContent=title;panel.innerHTML=html;
+ if(!sheet.open)sheet.showModal();
+ sheet.scrollTop=0
+}
+$('close').onclick=()=>sheet.close();
+sheet.onclose=()=>{view='';panel.replaceChildren();document.body.append($('toast'))};
+sheet.onclick=e=>{if(e.target===sheet&&e.clientY<sheet.getBoundingClientRect().top)sheet.close()};
+const btn=(id,title,cls='secondary',i='')=>`<button id="${id}" class="${cls}">${i?ico(i,18):''}${title}</button>`;
+const nav=(id,i,title)=>btn(id,`<span>${title}</span>${ico('right',15)}`,'nav',i);
+const shortSize=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KiB':(n/1048576).toFixed(1)+' MiB';
+const active=()=>S.profiles[S.active];
+const friendly=m=>m===S.models[0]?'V4.1 Flash · grátis':m===S.models[1]?'V4.1 Flash 1214':m.split('/').pop();
+function meter(q){
+ $('meter').hidden=!q;
+ $('meter').textContent=q?q.used+'/'+q.cap+' por min':'';
+}
+$('meter').onclick=async()=>{let q=await call('quota');meter(q);if(q)toast('SandBase · '+q.used+' de 30 chamadas locais nos últimos 60 s. '+(q.wait?'Próxima em '+q.wait+' s.':'Disponível.'))};
+setInterval(async()=>{if(!busy&&S&&S.quota&&!document.hidden)try{meter(await call('quota'))}catch{}},5000);
+function sync(s){
+ meter(s.quota);
+ S=s;$('workspace').textContent=S.project;$('modelname').textContent=friendly(active().model);
+ $('connect').hidden=active().ready;$('connect').querySelector('span').textContent='Conectar à '+S.active;
+ $('model').title=S.active+' · '+active().model
+}
+function settings(name=S.active){
+ const p=S.profiles[name]||{name,base:S.presets[name]||'',model:'',limit:8192,steps:10,stream:true,auth:'Bearer'};
+ const names=[...new Set([...Object.keys(S.profiles),...Object.keys(S.presets)])];
+ const opts=(arr,x)=>arr.map(s=>`<option ${s===x?'selected':''}>${esc(s)}</option>`).join('');
+ const field=(id,label,val='',type='text',more='')=>`<label class="field">${label}<input type="${type}" id="${id}" autocomplete="off" spellcheck="false" value="${esc(val)}" ${more}></label>`;
+ const tick=(id,label,val)=>`<label class="check"><input type="checkbox" id="${id}" ${val?'checked':''}>${label}</label>`;
+ const sand=name==='SandBase',custom=!Object.hasOwn(S.presets,name);
+ openPanel('Provedor e modelo',`<label class="field">Provedor<select id="provider">${opts(names,name)}<option value="" ${!name?'selected':''}>＋ Personalizado</option></select></label>
+ ${custom?field('prof','Nome do perfil',name,'text',name?'readonly':''):''}
+ ${field('base','URL base · Chat Completions',p.base,'url',custom?'placeholder="https://api.exemplo.com/v1"':'readonly')}
+ ${field('key',p.ready?'Chave de API · salva neste aparelho':'Chave de API','', 'password',p.ready?'placeholder="Em branco mantém a atual"':'placeholder="Cole sua chave aqui"')}
+ <div class="small">Chave guardada no Termux, fora da pasta da IA. ${custom?'Use apenas servidores de confiança.':''}</div>
+ ${sand?`<div class="row">${btn('free','Flash grátis',p.model===S.models[0]?'primary':'secondary')}${btn('latest','1214 · pago',p.model===S.models[1]?'primary':'secondary')}</div>`:''}
+ ${field('mid','ID do modelo',p.model,'text','list="catalog" placeholder="Digite ou consulte a lista"')}<datalist id="catalog">${opts(sand?S.models:[])}</datalist>
+ <div id="bill" class="hint"></div><div class="row">${btn('load','Consultar modelos','secondary','list')}${btn('save','Salvar e usar','primary')}</div><div id="found"></div>
+ <details><summary>Ajustes avançados</summary>
+ <label class="field">Autenticação<select id="auth">${opts(['Bearer','api-key','x-api-key','Nenhuma'],p.auth)}</select></label>
+ <div class="row">${field('limit','Tokens de saída',p.limit,'number')}${field('steps','Chamadas por vez',p.steps,'number')}</div>
+ <div class="hint">0 chamadas permite continuar até a conclusão ou interrupção. A SandBase permanece limitada a 30/min. Um limite alto pode gerar custos.</div>
+ ${field('context','Histórico em caracteres',p.context??100000,'number')}
+ ${field('budget','Orçamento de tokens por tarefa · 0 desativa',p.budget??0,'number')}
+ ${tick('showReason','Mostrar raciocínio fornecido pela API',p.showReason!==false)}
+ ${tick('reportUsage','Pedir contagem no streaming',p.reportUsage)}
+ ${field('temp','Temperatura · 0 a 2',p.temp,'number','placeholder="Padrão do modelo" step="0.1"')}
+ ${tick('stream','Resposta em tempo real',p.stream)}${tick('legacy','Usar max_completion_tokens',p.legacy)}
+ <label class="field">Instruções pessoais<textarea id="instructions" maxlength="4000" placeholder="Como a IA deve trabalhar?">${esc(p.prompt)}</textarea></label>
+ </details><p class="small">A conversa recente e o conteúdo lido pela IA vão ao provedor selecionado. A cobrança depende do modelo e do número de chamadas. Não há troca automática.</p>
+ ${Object.hasOwn(S.profiles,name)?btn('remove','Remover perfil e chave','danger'):''}`,'settings');
+ $('provider').onchange=e=>settings(e.target.value);
+ function bill(){
+   const m=$('mid').value;
+   $('bill').textContent=sand&&m===S.models[0]?'Rota grátis · 30 chamadas/min no Lume. Verifique a cota no catálogo.':sand&&m===S.models[1]?'Rota sem indicação de gratuidade. Confira o preço na SandBase.':'Verifique preço e disponibilidade no provedor.';
+   if(sand){$('free').className=m===S.models[0]?'primary':'secondary';$('latest').className=m===S.models[1]?'primary':'secondary'}
+ }
+ bill();$('mid').oninput=bill;
+ if(sand){$('free').onclick=()=>{$('mid').value=S.models[0];bill()};$('latest').onclick=()=>{$('mid').value=S.models[1];bill()}}
+ const values=()=>({name:custom?$('prof').value:name,base:$('base').value,key:$('key').value,auth:$('auth').value,model:$('mid').value,limit:+$('limit').value,steps:+$('steps').value,context:+$('context').value,budget:+$('budget').value,showReason:$('showReason').checked,reportUsage:$('reportUsage').checked,temp:$('temp').value,stream:$('stream').checked,legacy:$('legacy').checked,prompt:$('instructions').value});
+ $('save').onclick=async()=>{
+   const d=values();
+   if((!$('steps').value||!Number.isSafeInteger(d.steps)||d.steps<0))return toast('Use um inteiro ou 0 para modo contínuo.');
+   if((d.steps===0||d.steps>100)&&d.steps!==p.steps&&!confirm('Essa tarefa poderá continuar por muito tempo. O uso de modelos pagos gera custos. Salvar?'))return;
+   if(!d.key&&!p.ready&&d.auth!=='Nenhuma')return toast('Cole sua chave de API.');
+   if(chat&&(name!==S.active||p.base!==d.base)&&!confirm('Enviar o histórico recente ao novo provedor ao continuar esta conversa?'))return;
+   sync(await call('save',d));sheet.close();toast('Perfil salvo · '+d.name)
+ };
+ $('load').onclick=async e=>{
+   const b=e.currentTarget;b.disabled=true;b.textContent='Consultando…';
+   try{
+     const models=await call('models',values());if(!b.isConnected)return;
+     $('catalog').innerHTML=opts(models);
+     $('found').innerHTML=field('filter',models.length+' modelos disponíveis','','search','placeholder="Filtrar por nome"')+'<div id="results"></div>';
+     const filter=()=>{const matches=models.filter(s=>s.toLowerCase().includes($('filter').value.toLowerCase())).slice(0,80);
+      $('results').innerHTML=matches.map(m=>`<button class="tile">${esc(m)}</button>`).join('');
+      [...$('results').children].forEach((el,i)=>el.onclick=()=>{$('mid').value=matches[i];bill();$('found').replaceChildren();$('mid').scrollIntoView({block:'center'})})};
+     $('filter').oninput=filter;filter()
+   }finally{b.disabled=false;b.textContent='Consultar modelos'}
+ };
+ if($('remove'))$('remove').onclick=async()=>{if(confirm('Remover as configurações e a chave salvas para '+name+'?')){sync(await call('remove',{name}));settings()}}
+}
+$('model').onclick=$('connect').onclick=()=>settings();
+function security(){
+ openPanel('Limites da sandbox',`<h3>Uma pasta para os projetos</h3><p>O agente usa apenas arquivos em <code>~/Lume</code>. Só o projeto ativo fica disponível em cada conversa. Links e arquivos ocultos ficam de fora.</p>
+ <h3>Você escolhe o acesso</h3><p><b>Conversa</b> não lê arquivos por conta própria. <b>Leitura</b> permite buscar, ler e validar JSON. <b>Agente</b> também propõe edições. Você revisa cada gravação.</p>
+ <h3>Internet sob aprovação</h3><p>Web permite abrir URLs HTTPS públicas após sua confirmação. O chat sempre envia suas mensagens, imagens selecionadas e resultados das ferramentas ao provedor. Remova segredos antes de importar.</p>
+ <h3>Limite do isolamento</h3><p>O Lume controla as ferramentas da IA. Sem shell livre. Motores opcionais usam ações predefinidas. Outros processos do mesmo Termux podem ter acesso aos seus dados. Não compartilhe o link de acesso.</p>`)
+}
+$('security').onclick=security;
+function menu(){
+ openPanel('Lume 2.0',`${nav('projects','folder','Projetos e permissões')}${nav('games','roblox','Roblox e repositórios')}${nav('art','box','Blender e GLB')}${nav('snaps','retry','Checkpoints')}${nav('newchat','compose','Nova conversa')}${nav('explore','folder','Arquivos do projeto')}${nav('providers','key','Provedores e modelos')}${nav('log','pulse','Atividade e uso')}${nav('dark','moon','Alternar tema')}${nav('limits','shield','Como funciona a sandbox')}<hr>
+ <h3>Conversas</h3><input id="search" type="search" placeholder="Buscar conversas"><div id="history"></div>`,'menu');
+ $('projects').onclick=projectsPanel;$('games').onclick=robloxPanel;$('art').onclick=scenePanel;$('snaps').onclick=snapPanel;$('newchat').onclick=newChat;$('explore').onclick=files;$('providers').onclick=()=>settings();$('log').onclick=activity;$('limits').onclick=security;
+ $('dark').onclick=()=>{const d=!document.documentElement.classList.contains('dark');theme(d);localStorage.setItem('theme',d?'dark':'light')};
+ const list=()=>{
+  const a=S.chats.filter(c=>c.title.toLowerCase().includes($('search').value.toLowerCase()));
+  $('history').innerHTML=a.map(c=>`<div class="row"><button class="tile" style="margin:0">${ico('chat',18)}<span class="clip">${esc(c.title)}</span></button><button aria-label="Opções" style="flex:0">•••</button></div>`).join('')||'<p class="hint">Nenhuma conversa.</p>';
+  [...$('history').children].forEach((el,i)=>{el.firstElementChild.onclick=()=>choose(a[i].id);el.lastElementChild.onclick=()=>manage(a[i])})
+ };$('search').oninput=list;list()
+}
+async function manage(c){
+ openPanel('Conversa',`<label class="field">Título<input id="rename" value="${esc(c.title)}"></label><div class="row">${btn('ren','Renomear','primary')}${btn('export','Exportar .md')}</div>${btn('forget','Excluir conversa','danger')}`);
+ $('ren').onclick=async()=>{await call('rename',{chat:c.id,title:$('rename').value});sync(await call('status'));menu()};
+ $('export').onclick=async()=>{
+   const a=await call('turns',{chat:c.id});
+   saveFile('Conversa.md',new Blob(['# '+c.title+'\n\n'+a.map(t=>'## Você\n\n'+t.user+'\n\n## '+t.model+'\n\n'+t.answer+'\n'+t.error).join('\n\n')],{type:'text/markdown'}))
+ };
+ $('forget').onclick=async()=>{if(confirm('Excluir esta conversa? Os arquivos serão mantidos.')){await call('forget',{chat:c.id});sync(await call('status'));if(c.id===chat)newChat();else menu()}}
+}
+$('menu').onclick=menu;
+async function files(){
+ const r=await call('files'),all=r.files;
+ openPanel('Arquivos',`<div class="small">${esc(S.project)} · ${all.length} arquivos · ${shortSize(all.reduce((s,f)=>s+f.size,0))} de 128 MiB</div>
+ <div class="row">${btn('import','Importar','primary','plus')}${btn('create','Novo arquivo','secondary','file')}</div>
+ <input type="search" id="filter" placeholder="Buscar na pasta"><div id="listfiles"></div>
+ <div class="row">${btn('zip','Baixar projeto .zip','secondary','download')}</div>
+ <div class="hint">Importe arquivos de até 24 MiB. A IA pode ler os textos desta pasta nos modos Agente e Leitura. Para enviar imagens, selecione o arquivo e toque em Anexar.</div>
+ <h3>Últimas alterações</h3><div id="edits"></div>`,'files');
+ $('import').onclick=()=>$('upload').click();$('create').onclick=()=>editor();$('zip').onclick=()=>download();
+ function list(){
+   const a=all.filter(i=>i.path.toLowerCase().includes($('filter').value.toLowerCase()));
+   $('listfiles').innerHTML=tree(a)||'<p class="hint">Nenhum arquivo encontrado.</p>';
+   $('listfiles').querySelectorAll('button[data-file]').forEach(e=>e.onclick=()=>asset(a[+e.dataset.file].path))
+ }
+ $('filter').oninput=list;list();
+ const paths=[...new Set(r.edits.map(x=>x.path))];
+ $('edits').innerHTML=paths.map(p=>`<button class="tile">${ico('retry',18)}<span>${esc(p)}</span><small>Desfazer</small></button>`).join('')||'<p class="hint">Nenhuma edição.</p>';
+ [...$('edits').children].forEach((e,i)=>e.onclick=async()=>{if(confirm('Desfazer a última alteração de '+paths[i]+'? Se foi uma criação, o arquivo será removido.')){await call('undo',{path:paths[i]});await files();toast('Alteração desfeita.')}})
+}
+$('plus').onclick=$('folder').onclick=files;
+$('upload').onchange=async e=>{
+ let count=0,failures=[];
+ for(const f of e.target.files){
+   try{
+     if(f.size>25165824)throw new Error('Acima de 24 MiB.');
+     const data=await new Promise((ok,no)=>{let reader=new FileReader();reader.onload=()=>ok(reader.result.split(',')[1]);reader.onerror=no;reader.readAsDataURL(f)});
+     await call('upload',{path:f.name,data});count++
+   }catch(ex){failures.push(f.name+' · '+ex.message)}
+ }
+ e.target.value='';await files();toast(count+' importado(s). '+failures.slice(0,2).join(' '))
+};
+async function editor(path=''){
+ let d={text:'',hash:'-'},warning='';
+ if(path)try{d=await call('open',{path})}catch(e){warning=e.message}
+ const image=/\.(png|jpe?g|webp)$/i.test(path);
+ openPanel(path?'Arquivo':'Criar arquivo',`<label class="field">Caminho<input id="filename" ${path?'readonly':''} value="${esc(path)}" placeholder="src/arquivo.js"></label>
+ ${warning?`<p>${esc(warning)}</p>`:'<label class="field">Texto UTF-8<textarea class="code" id="source" spellcheck="false"></textarea></label>'}
+ <div class="row">${btn('back','Voltar')}${!warning?btn('write','Salvar','primary'):''}${path?btn('download','Baixar'):''}</div>
+ ${path?`<div class="row">${btn('attach',image?'Anexar imagem':'Citar na mensagem','secondary','plus')}${!warning?btn('delete','Excluir','danger'):''}</div>`:''}`,'editor');
+ $('back').onclick=files;
+ if(!warning){
+   $('source').value=d.text;
+   decorateEditor(path,d);
+   $('write').onclick=async()=>{await call('edit',{path:$('filename').value,text:$('source').value,hash:d.hash});await files();toast('Salvo.')};
+   if(path)$('delete').onclick=async()=>{if(confirm('Excluir '+path+'?')){await call('delete',{path,hash:d.hash});await files()}}
+ }
+ if(path){
+   $('download').onclick=()=>download(path);
+   $('attach').onclick=()=>{
+      if(image){if(images.length>=3)return toast('Até três imagens por mensagem.');if(!images.includes(path))images.push(path);paintImages()}
+      else{if($('mode').value==='chat'){$('mode').value='read';modeSize()}$('prompt').value+=' '+JSON.stringify(path)+' ';resize()}
+      sheet.close();$('prompt').focus()
+   }
+ }
+}
+function paintImages(){
+ $('attachments').innerHTML=images.map(p=>`<button class="tag">${esc(p)} ${ico('close',14)}</button>`).join('');
+ [...$('attachments').children].forEach((e,i)=>e.onclick=()=>{images.splice(i,1);paintImages()})
+}
+function eventHTML(a,expanded=false){
+ return a.map(e=>`<details ${expanded||e.label==='plano'?'open':''}><summary class="${e.status==='warn'?'error':''}">${e.status==='warn'?'!':'✓'} ${esc(e.label)} <small>· ${esc(e.sec)} s</small></summary><pre>${esc(e.detail)}</pre></details>`).join('')
+}
+function activity(){
+ const a=current?[...turns,current.t]:turns;
+ openPanel('Atividade',`<div class="hint">${a.reduce((sum,t)=>sum+(t.requests??t.step),0)} chamadas · ${a.reduce((sum,t)=>sum+t.tokens,0).toLocaleString('pt-BR')} tokens informados pela API</div>
+ ${current?`<div class="running">${esc(current.current)}</div>`:''}
+ ${a.slice().reverse().map(t=>`<h3>${esc(t.user.slice(0,90))}</h3><div class="hint">${esc(t.provider)} · ${esc(t.model)}<br>${new Date(t.stamp*1000).toLocaleString('pt-BR')} · ${t.requests??t.step} chamadas · ${t.duration??'…'} s</div>${eventHTML(t.events)}${t.error?`<p class="error">${esc(t.error)}</p>`:''}`).join('')||'<p>As chamadas, leituras, consultas e edições desta conversa aparecem aqui.</p>'}`,'activity')
+}
+$('activity').onclick=activity;
+function format(text){
+ return text.split('```').map((s,i)=>{
+   if(i%2){
+      let pos=s.indexOf('\n');if(pos<0||pos>35)pos=0;
+      return `<div class="codebar">${esc(s.slice(0,pos)||'Código')}<button class="copycode">${ico('copy',16)} Copiar</button></div><pre>${esc(s.slice(pos?pos+1:0))}</pre>`
+   }
+   return esc(s).replace(/^#{1,4} (.+)$/gm,'<b>$1</b>').replace(/\*\*([^*\n]+)\*\*/g,'<b>$1</b>').replace(/`([^`\n]+)`/g,'<code>$1</code>')
+ }).join('')
+}
+function turnHTML(t,i,live=false){
+ return `<article class="turn"><div class="user">${esc(t.user)}${t.images.length?`<div class="small">${t.images.map(esc).join(' · ')}</div>`:''}</div>
+ <div class="who">${ico('spark',18)}Lume <span class="small">· ${esc(friendly(t.model))}</span></div>
+ ${eventHTML(t.events)}<div class="answer">${format(t.answer)}</div>
+ ${t.error?`<p class="error">${esc(t.error)}</p>`:''}
+ ${live?'<div class="running"></div><details id="thinking" hidden><summary>Raciocínio do provedor</summary><pre id="thought"></pre></details><pre id="arguments" hidden></pre><div id="part" class="answer"></div><div id="pending"></div>':`<div class="tools"><button aria-label="Copiar resposta" data-copy="${i}">${ico('copy')}</button><button aria-label="Reutilizar mensagem" data-reuse="${i}">${ico('retry')}</button>${esc(t.duration)} s · ${t.requests??t.step} chamadas ${usageText(t)}</div>`}</article>`
+}
+async function copy(s){await navigator.clipboard.writeText(s);toast('Copiado.')}
+scrollbox.onclick=e=>{
+ let b=e.target.closest('button');if(!b)return;
+ if(b.matches('.copycode'))copy(b.parentElement.nextElementSibling.textContent);
+ if(b.dataset.copy)copy(turns[+b.dataset.copy].answer);
+ if(b.dataset.reuse){let t=turns[+b.dataset.reuse];$('prompt').value=t.user;images=t.images.slice();paintImages();resize();$('prompt').focus()}
+};
+function bottom(){scrollbox.scrollTop=scrollbox.scrollHeight}
+function paint(){
+ $('empty').hidden=!!turns.length||busy;
+ $('thread').innerHTML=turns.map((t,i)=>turnHTML(t,i)).join('');
+ $('live').replaceChildren();shown='';actionId='';bottom()
+}
+function working(value){
+ busy=value;$('livebar').hidden=!value;$('stats').textContent='Conectando…';$('send').classList.toggle('stop',value);$('send').innerHTML=ico(value?'stop':'up');$('send').setAttribute('aria-label',value?'Interromper':'Enviar')
+}
+function renderJob(j){ meter(j.quota);
+ const near=scrollbox.scrollHeight-scrollbox.scrollTop-scrollbox.clientHeight<110;
+ let tag=j.id+'-'+j.t.events.length;
+ if(tag!==shown){$('live').innerHTML=turnHTML(j.t,0,true);shown=tag;actionId=''}
+ $('live').querySelector('.running').textContent=j.current;
+ liveText(j);
+ const p=j.pending;
+ if(p&&p.id!==actionId){
+    actionId=p.id;
+    $('pending').innerHTML=`<div class="pending"><b>${esc(p.title)}</b><div dir="ltr">${esc(p.target)}</div><pre dir="ltr">${esc(p.preview)}</pre><div class="row">${btn('deny','Recusar')}${btn('approve','Permitir uma vez','primary')}</div></div>`;
+    const decide=async ok=>{await call('decide',{id:j.id,request:p.id,ok});$('pending').replaceChildren()};
+    $('deny').onclick=()=>decide(false);$('approve').onclick=()=>decide(true);
+    if(view==='activity')sheet.close();bottom()
+ }else if(!p&&actionId){$('pending').replaceChildren();actionId=''}
+ if(near)bottom();
+ if(view==='activity'&&Date.now()-lastRender>2500){lastRender=Date.now();let pos=sheet.scrollTop;activity();sheet.scrollTop=pos}
+}
+async function poll(){
+ clearTimeout(jobTimer);
+ try{
+  let j=await call('poll');
+  if(!j.id||j.done){
+    turns=await call('turns',{chat});sync(await call('status'));current=null;working(false);paint();if(view==='activity')activity();return
+  }
+  current=j;renderJob(j);await followStream(j);if(busy)jobTimer=setTimeout(poll,100)
+ }catch(e){err(e);jobTimer=setTimeout(poll,3000)}
+}
+async function choose(id){
+ if(busy)return toast('Termine a tarefa atual primeiro.');
+ sheet.close();chat=id;turns=chat?await call('turns',{chat}):[];images=[];paintImages();$('prompt').value='';resize();paint()
+}
+function newChat(){choose('')}
+$('new').onclick=newChat;
+async function submit(){
+ if(busy){if(current)await call('stop',{id:current.id});return}
+ if(updating)return;
+ if(!active().ready)return settings();
+ const prompt=$('prompt').value.trim();if(!prompt)return $('prompt').focus();
+ updating=true;
+ try{
+   const r=await call('start',{chat,prompt,images,mode:$('mode').value,web:$('web').getAttribute('aria-pressed')==='true'});
+   chat=r.chat;working(true);$('empty').hidden=true;$('prompt').value='';resize();images=[];paintImages();bottom();poll()
+ }finally{updating=false}
+}
+$('send').onclick=submit;
+function resize(){let p=$('prompt');p.style.height='auto';p.style.height=(p.scrollHeight+2)+'px'}
+$('prompt').oninput=resize;
+$('prompt').onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!busy){e.preventDefault();submit()}};
+function modeSize(){$('mode').style.width=({work:51,read:50,chat:67})[$('mode').value]+'px'}
+$('mode').onchange=()=>{modeSize();toast(({work:'A IA pode propor alterações para você aprovar.',read:'A IA pode ler os textos do projeto.',chat:'Sem ferramentas de arquivos.'})[$('mode').value])};
+function web(v){$('web').setAttribute('aria-pressed',String(v));toast(v?'Cada URL pede sua autorização.':'Consultas a páginas desativadas.')}
+$('web').onclick=()=>web($('web').getAttribute('aria-pressed')!=='true');
+document.querySelectorAll('#ideas button').forEach((b,i)=>b.onclick=()=>{if(i===3)web(true);$('mode').value=['work','read','work','chat'][i];modeSize();$('prompt').value=b.dataset.p;resize();$('prompt').focus()});
+async function init(){
+ try{
+   sync(await call('status'));
+   if(S.running){chat=S.running;turns=await call('turns',{chat});working(true);paint();poll()}
+ }catch(e){openPanel('Link de acesso',`<p>${esc(e.message)}</p><p>Abra o endereço completo que apareceu ao executar <code>lume</code>, incluindo a parte depois de #.</p>`)}
+}
+window.addEventListener("DOMContentLoaded",init);
