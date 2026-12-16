@@ -1,8 +1,48 @@
 """Local regression tests. No network, no API key and no edits to a user's data."""
 from pathlib import Path
-import os, io, json, time, zipfile, threading, tempfile
+import errno, stat, os, io, json, time, zipfile, threading, tempfile
 from unittest.mock import patch
 import vault as v, gateway as g, agent, rate
+
+def test_hardlink(other,ok,reject):
+    # Exercise the same read, write and listing checks even when Android
+    # omits os.link or the file system refuses to create a hard link.
+    path=v.WORK/'hard'
+    create=getattr(os,'link',None)
+    native=False
+    if callable(create):
+        try:
+            create(other,path)
+            native=True
+        except NotImplementedError:pass
+        except OSError as exc:
+            if exc.errno not in (errno.EPERM,errno.EACCES,errno.ENOSYS,errno.EOPNOTSUPP,errno.EXDEV):
+                raise
+    def verify():
+        reject(v.read,'hard')
+        reject(v.write,'hard',b'bad',v.digest(b'protected'))
+        ok(not v.files())
+        ok(path.read_bytes()==b'protected')
+    if native:
+        ok(path.stat().st_nlink>=2)
+        verify()
+        path.unlink()
+        print('Links físicos · teste nativo.')
+        return
+    path.write_bytes(b'protected')
+    original=os.stat
+    def multiple(name,*args,**kwargs):
+        record=original(name,*args,**kwargs)
+        if name=='hard' and kwargs.get('dir_fd') is not None:
+            fields=list(record)
+            fields[stat.ST_NLINK]=2
+            return os.stat_result(fields)
+        return record
+    ok(v.read('hard')==b'protected')
+    with patch.object(os,'stat',multiple):
+        verify()
+    path.unlink()
+    print('Links físicos · contagem simulada neste aparelho.')
 
 def local():
     counter=0
@@ -28,10 +68,10 @@ def local():
         other.write_bytes(b'protected')
         (v.WORK/'link').symlink_to(other)
         (v.WORK/'folder').symlink_to(v.PRIVATE)
-        os.link(other,v.WORK/'hard')
-        for name in ('link','folder/outside','hard'):
+        for name in ('link','folder/outside'):
             reject(v.read,name)
             reject(v.write,name,b'bad',v.digest(b'protected'))
+        test_hardlink(other,ok,reject)
         ok(other.read_bytes()==b'protected' and not v.files())
         name='src/coração.json'
         v.write(name,b'{}','-')

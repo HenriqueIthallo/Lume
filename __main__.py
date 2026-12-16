@@ -264,5 +264,15 @@ if __name__=='__main__':
     try: main()
     except (KeyboardInterrupt,EOFError): print('\nLume encerrado.')
     except Exception as e:
-        print(agent.explain(e),file=sys.stderr)
+        if sys.argv[1:2]==['teste'] and not isinstance(e,Notice):
+            # Report only locations in bundled modules, never raw exception data.
+            tb=e.__traceback__
+            where=''
+            while tb:
+                name=Path(tb.tb_frame.f_code.co_filename).name
+                if name in releases.FILES:
+                    where=f'{name}, linha {tb.tb_lineno}'
+                tb=tb.tb_next
+            print('Autoteste interrompido ·',type(e).__name__,'·',where or 'inicialização',file=sys.stderr)
+        else:print(agent.explain(e),file=sys.stderr)
         sys.exit(1)

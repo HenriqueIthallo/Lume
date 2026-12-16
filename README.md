@@ -1,8 +1,14 @@
-# Lume 3.0.2 para Termux
+# Lume 3.0.3 para Termux
 
 Agentes paralelos, chat com streaming, criação de jogos Roblox e modelos 3D no navegador do celular.
 
 [Instalador](./Lume-3.sh?raw=true) · [ZIP do aplicativo](./Lume-3.zip?raw=true) · [Guia e comandos](LEIA-ME.md)
+
+## Correção para Termux na 3.0.3
+
+O comando `lume teste` verifica o bloqueio de arquivos com múltiplos links mesmo em instalações do Python sem `os.link`. Quando a criação de links físicos está indisponível, o teste usa um arquivo temporário com a contagem de links simulada. O terminal informa qual método foi usado. A política da pasta de trabalho continua exigindo um único link.
+
+Em caso de falha inesperada, o autoteste mostra o tipo de exceção, o arquivo interno e a linha do erro. O diagnóstico omite o conteúdo das mensagens e os caminhos do aparelho.
 
 ## Conexão em redes móveis e recuperação
 

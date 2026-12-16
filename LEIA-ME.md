@@ -1,4 +1,4 @@
-# Lume 3.0.2 para Termux
+# Lume 3.0.3 para Termux
 
 Servidor de chat no aparelho com agentes, arquivos e ferramentas de criação. A inferência usa o provedor escolhido.
 
@@ -14,6 +14,12 @@ O instalador verifica as dependências, confere o ZIP interno, executa testes e 
 O ZIP é o próprio programa, com todo o código-fonte. Não o extraia na pasta de trabalho. A instalação mantém as configurações. A primeira execução migra o histórico e as edições do Lume 1 para o projeto Principal. Não reinstale o Lume 1 sobre a base migrada.
 
 Execute `lume` sempre que quiser abrir o painel. Se o Android não abrir o navegador, use o endereço completo mostrado no Termux. O trecho depois de # dá acesso ao painel, mantenha-o privado. Ctrl+C encerra a sessão. Para ver o estado enquanto o painel roda, use lume agents em outra sessão.
+
+## Correção para Termux na 3.0.3
+
+O comando `lume teste` verifica o bloqueio de arquivos com múltiplos links mesmo em instalações do Python sem `os.link`. Quando a criação de links físicos está indisponível, o teste usa um arquivo temporário com a contagem de links simulada. O terminal informa qual método foi usado. A política da pasta de trabalho continua exigindo um único link.
+
+Em caso de falha inesperada, o autoteste mostra o tipo de exceção, o arquivo interno e a linha do erro. O diagnóstico omite o conteúdo das mensagens e os caminhos do aparelho.
 
 ## Conexão e XML na 3.0.2
 
