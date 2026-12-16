@@ -124,6 +124,15 @@ def stream(handler,job):
 
 def cli(cmd,args):
     if cmd=='update': releases.update(args)
+    elif cmd=='cor':
+        import creative
+        check(len(args) in (1,2,4),"Use lume cor '#2E86DE' azul.png 512 512")
+        path=args[1] if len(args)>=2 else 'cor.png'
+        w,h=args[2:] if len(args)==4 else ('512','512')
+        raw=creative.color_png(path,args[0],w,h)
+        check(v.read(path,True) is None,'Arquivo existente. Escolha um novo nome.')
+        v.write(path,raw,'-')
+        print('PNG criado ·',pr.current(),'·',__import__('agent').safe(path))
     elif cmd=='rede': g.network_report()
     elif cmd=='github':
         check(len(args)<=1,'Use lume github [nome-novo].')

@@ -19,7 +19,32 @@ function sweep(){
  for(const [n,url] of urls)if(!n.isConnected){URL.revokeObjectURL(url);urls.delete(n)}
 }
 new MutationObserver(sweep).observe(document.body,{childList:true,subtree:true});
+async function svgMini(f,node){
+ const blob=await fileBlob(f);
+ if(blob.size>262144||!node.isConnected)return;
+ const text=await blob.text();
+ if(/<!|<\?(?!xml\s)|&/i.test(text))return;
+ const root=new DOMParser().parseFromString(text,'image/svg+xml').documentElement;
+ if(root.localName!=='svg'||root.namespaceURI!=='http://www.w3.org/2000/svg')return;
+ const children=root.querySelectorAll('*');
+ if(children.length>500)return;
+ for(const el of [root,...children]){
+   if(el.namespaceURI!==root.namespaceURI||!/^(svg|g|path|rect|ellipse|circle|polygon|polyline|line|title|desc)$/.test(el.tagName))return;
+   for(const a of el.attributes){
+     if(a.name==='xmlns'&&a.value===root.namespaceURI)continue;
+     if(!/^(width|height|x|y|x1|y1|x2|y2|rx|ry|r|cx|cy|viewBox|d|points|fill|stroke|stroke-width|opacity|fill-opacity|stroke-opacity|transform|version|id)$/.test(a.name))return;
+     if(!/^[\w\s.,#%()+-]+$/.test(a.value)||/url/i.test(a.value))return
+   }
+ }
+ if(!node.isConnected)return;
+ const img=document.createElement('img');
+ const url=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(root)],{type:'image/svg+xml'}));
+ img.alt=f.title||f.path;img.onclick=()=>showFile(f);
+ img.onerror=()=>{img.remove();sweep()};
+ node.replaceChildren(img);urls.set(img,url);img.src=url
+}
 async function mediaNode(f,node){
+ if(/\.svg$/i.test(f.path))return svgMini(f,node);
  const mime=kind(f.path);if(!mime)return;
  const blob=await fileBlob(f);if(!node.isConnected)return;
  const elem=document.createElement(mime.startsWith('image')?'img':mime.split('/')[0]);
@@ -33,7 +58,7 @@ function hydrate(root){
  root.querySelectorAll('[data-asset]').forEach(b=>b.onclick=()=>{const f=findFile(b.dataset.asset);if(f)showFile(f)});
  root.querySelectorAll('[data-mini]').forEach(n=>{
    const f=findFile(n.dataset.mini);
-   if(f&&kind(f.path)&&f.size<12000000){
+   if(f&&(kind(f.path)||(/\.svg$/i.test(f.path)&&f.size<=262144))&&f.size<12000000){
     const obs=new IntersectionObserver(rows=>{if(!n.isConnected||rows.some(r=>r.isIntersecting)){obs.disconnect();if(n.isConnected)mediaNode(f,n).catch(err)}},{rootMargin:'180px'});
     obs.observe(n)
    }

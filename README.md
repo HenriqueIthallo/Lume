@@ -1,8 +1,14 @@
-# Lume 3.0.3 para Termux
+# Lume 3.0.4 para Termux
 
 Agentes paralelos, chat com streaming, criação de jogos Roblox e modelos 3D no navegador do celular.
 
 [Instalador](./Lume-3.sh?raw=true) · [ZIP do aplicativo](./Lume-3.zip?raw=true) · [Guia e comandos](LEIA-ME.md)
+
+## Imagens de cor sólida na 3.0.4
+
+Em modo Agente, peça “Use imagem_cor para gerar azul.png em #2E86DE com 512 × 512 e anexe aqui”. A ferramenta grava um PNG novo e o anexa no mesmo passo. Funciona sem Blender. O painel também mostra miniaturas de SVGs simples com formas geométricas.
+
+Para criar a mesma imagem no projeto ativo sem chamadas ao provedor, feche o painel e execute `lume cor '#2E86DE' azul.png 512 512`. Use aspas ao redor da cor. As dimensões aceitam de 1 a 4096 pixels por lado. O comando preserva arquivos existentes. Para renderizar cenas 3D, instale o motor opcional com `lume install blender`.
 
 ## Correção para Termux na 3.0.3
 

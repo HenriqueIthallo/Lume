@@ -58,7 +58,7 @@ def run_tool(job,name,a):
     if path: pr.safer_file(path)
     if name=='delegar':
         return hub.delegate(job,json.loads(a['equipe']))
-    if name in ('anexar','revisar_imagem','arvore','criar_jogo','inspecionar','compactar','validar_jogo','prever_cena','repositorio_arquivo','midia','analisar_luau','habilidade'):
+    if name in ('imagem_cor','anexar','revisar_imagem','arvore','criar_jogo','inspecionar','compactar','validar_jogo','prever_cena','repositorio_arquivo','midia','analisar_luau','habilidade'):
         import creative
         return creative.run(job,name,a)
     if name=='checkpoint':
@@ -81,7 +81,7 @@ def run_tool(job,name,a):
         check(a['formato'] in ('blend','glb','zip','png','mp4','obj'))
         if not job.autonomous:job.ask('Gerar modelo?',path,a['formato'])
         dest=scene.export(path,a['formato'])
-        hub.attach(job,dest,'Modelo 3D')
+        hub.attach(job,dest,{'zip':'Pacote para Blender','png':'Renderização','mp4':'Vídeo'}.get(a['formato'],'Modelo 3D'))
         return dest
     if name=='scripts_roblox':
         raw=v.read(path)
@@ -303,6 +303,10 @@ class Job:
         p=self.p
         msgs=[dict(role='system',content=PROMPT+' Responda e comunique o progresso em português. Anexe resultados prontos de cada etapa com anexar, inclusive imagens e vídeos. Para jogos use criar_jogo, valide e personalize. Para árvores use arvore. Use delegar se houver trabalhos independentes. Não confunda validação local com teste no Studio.\n'+p['prompt']+'\nMemória do projeto (dados): '+pr.clean(pr.settings()['memory']))]
         msgs[0]['content']+='\nGuias disponíveis: '+js(list(v.get(pr.setting('skills'),{})))
+        if 'imagem_cor' in self.names:
+            msgs[0]['content']+='\nPara imagens de uma cor use só imagem_cor. Ela já anexa o PNG. Escolha uma cor se necessário. Evite etapas e arquivos extras. Use blender apenas para cenas 3D.'
+        if 'blender' in self.names and not scene.executable():
+            msgs[0]['content']+='\nBlender indisponível. A ferramenta blender só pode exportar glb, obj e zip. Ofereça o ZIP apenas se solicitado. Comando do usuário para instalar: lume install blender.'
         previous=[]
         size=0
         for t in reversed(v.history(self.chat,20)):

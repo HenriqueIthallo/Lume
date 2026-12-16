@@ -1,4 +1,4 @@
-# Lume 3.0.3 para Termux
+# Lume 3.0.4 para Termux
 
 Servidor de chat no aparelho com agentes, arquivos e ferramentas de criação. A inferência usa o provedor escolhido.
 
@@ -14,6 +14,12 @@ O instalador verifica as dependências, confere o ZIP interno, executa testes e 
 O ZIP é o próprio programa, com todo o código-fonte. Não o extraia na pasta de trabalho. A instalação mantém as configurações. A primeira execução migra o histórico e as edições do Lume 1 para o projeto Principal. Não reinstale o Lume 1 sobre a base migrada.
 
 Execute `lume` sempre que quiser abrir o painel. Se o Android não abrir o navegador, use o endereço completo mostrado no Termux. O trecho depois de # dá acesso ao painel, mantenha-o privado. Ctrl+C encerra a sessão. Para ver o estado enquanto o painel roda, use lume agents em outra sessão.
+
+## Imagens de cor sólida na 3.0.4
+
+Em modo Agente, peça “Use imagem_cor para gerar azul.png em #2E86DE com 512 × 512 e anexe aqui”. A ferramenta grava um PNG novo e o anexa no mesmo passo. Funciona sem Blender. O painel também mostra miniaturas de SVGs simples com formas geométricas.
+
+Para criar a mesma imagem no projeto ativo sem chamadas ao provedor, feche o painel e execute `lume cor '#2E86DE' azul.png 512 512`. Use aspas ao redor da cor. As dimensões aceitam de 1 a 4096 pixels por lado. O comando preserva arquivos existentes. Para renderizar cenas 3D, instale o motor opcional com `lume install blender`.
 
 ## Correção para Termux na 3.0.3
 

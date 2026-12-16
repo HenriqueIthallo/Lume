@@ -115,6 +115,22 @@ def local(ok,reject):
     reject(agent.run_tool,w,'anexar',dict(arquivo='token.key',titulo='x'))
     ok('delegar' not in w.names and 'arvore' in w.names and 'anexar' in w.names)
     ok('delegar' in j.names and not h.running())
+    from unittest.mock import Mock
+    pic=agent.Job('','Imagem','work',False)
+    spec=dict(arquivo='azul.png',cor='#2E86DE',largura='512',altura='512')
+    ok('imagem_cor' in pic.names and 'imagem_cor' not in agent.Job('','Leitura','read',False).names)
+    with patch.object(pic,'ask',side_effect=v.Notice('Cancelado')):
+        reject(agent.run_tool,pic,'imagem_cor',spec)
+        ok(v.read('azul.png',True) is None)
+    with patch.object(pic,'ask',Mock()) as ask:
+        info=json.loads(agent.run_tool(pic,'imagem_cor',spec))['anexado']
+        ok(ask.call_count==1 and len(pic.t['files'])==1)
+        reject(agent.run_tool,pic,'imagem_cor',spec)
+    data=h.attachment(dict(chat=pic.chat,id=info['id']))
+    ok(data==v.read('azul.png') and data.startswith(b'\x89PNG\r\n\x1a\n'))
+    ok(data[16:24]==(512).to_bytes(4,'big')*2 and b'PLTE'+bytes.fromhex('2e86de') in data)
+    for key,bad in [('arquivo','../x.png'),('arquivo','a.txt'),('cor','fff'),('largura','0'),('altura','4097')]:
+        reject(agent.run_tool,pic,'imagem_cor',{**spec,key:bad})
     pr.select('Busca',True)
     c=v.newchat('Teste')
     v.save(c,dict(user='Uma Árvore',answer='Fruta rara',notes=['Correção'],events=['oculto']))

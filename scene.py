@@ -120,7 +120,7 @@ def generate(obj,kind):
         return out.getvalue()
     check(kind in ('blend','png','mp4'))
     exe=executable()
-    check(exe,'Blender ausente. Use GLB ou o pacote de renderização ZIP.')
+    check(exe,'Renderização 3D indisponível. Instale com lume install blender. Para PNG de cor sólida use imagem_cor.')
     with tempfile.TemporaryDirectory(dir=v.PRIVATE) as tmp:
         d=Path(tmp)
         (d/'malhas.json').write_text(js(items))

@@ -3,6 +3,22 @@ import json,io,zipfile,re,time,subprocess,os,tempfile,base64,struct
 from pathlib import Path
 import vault as v, projects as pr, gateway as g, scene, geometry, engines, queuehub as hub, islands, studio
 from vault import js,check,Notice
+def color_png(path,color,width,height):
+    import zlib
+    pr.safer_file(path)
+    check(path.lower().endswith('.png'),'Escolha um arquivo .png novo.')
+    check(re.fullmatch('#?[0-9a-fA-F]{6}',color),'Use uma cor como #2E86DE.')
+    check(all(re.fullmatch('[0-9]{1,4}',x) and 1<=int(x)<=4096 for x in (width,height)),'Largura e altura de 1 a 4096.')
+    w,h=int(width),int(height)
+    def chunk(tag,body):
+        return struct.pack('>I',len(body))+tag+body+struct.pack('>I',zlib.crc32(tag+body))
+    # Indexed PNG with a one-color palette. Compress one scanline at a time.
+    row=bytes(1+(w+7)//8)
+    stream=zlib.compressobj()
+    data=b''.join(stream.compress(row) for _ in range(h))+stream.flush()
+    header=struct.pack('>IIBBBBB',w,h,1,3,0,0,0)
+    return (b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',header)+chunk(b'PLTE',bytes.fromhex(color.lstrip('#')))+
+            chunk(b'IDAT',data)+chunk(b'IEND',b''))
 def specs(s,rights):
     out=[
         s('anexar','Mostre no chat uma cópia de um arquivo pronto, inclusive imagens ou vídeo. Não envia ao provedor.',arquivo='Caminho',titulo='Legenda'),
@@ -14,7 +30,8 @@ def specs(s,rights):
         s('habilidade','Releia um guia aprovado no projeto.',nome='Nome de uma habilidade da biblioteca'),
         s('midia','Converta PNG/JPEG em miniatura ou extraia quadro/áudio MP3 de MP4 com FFmpeg.',arquivo='Entrada',tipo='miniatura, quadro ou audio',destino='Novo .png ou .mp3')]
     if rights.get('studio',True):
-        out+=[s('revisar_imagem','Solicite aprovação para análise visual de uma imagem pelo provedor ativo na próxima etapa.',arquivo='PNG/JPEG/WebP de até 2 MiB',objetivo='O que analisar'),
+        out+=[s('imagem_cor','Crie e anexe diretamente um PNG de cor sólida. Escolha uma cor se o usuário não especificar. Padrão 512 × 512.',arquivo='Novo caminho .png',cor='#RRGGBB',largura='1 a 4096',altura='1 a 4096'),
+              s('revisar_imagem','Solicite aprovação para análise visual de uma imagem pelo provedor ativo na próxima etapa.',arquivo='PNG/JPEG/WebP de até 2 MiB',objetivo='O que analisar'),
               s('arvore','Gere uma árvore de malha detalhada como cena JSON e GLB anexado. Use blender para exportar outros formatos.',arquivo='Novo .json',semente='Inteiro',densidade='1 a 9'),
               s('prever_cena','Mostre contagem de faces, objetos e limites geométricos de uma cena.',arquivo='Cena JSON/OBJ/GLB')]
     if rights.get('repos',True):
@@ -61,6 +78,15 @@ def run(j,name,a):
     def allow(label,target):
         if not j.autonomous:j.ask(label,target,js(a)[:3000])
         j.gate()
+    if name=='imagem_cor':
+        color=a.get('cor','#2E86DE')
+        width,height=a.get('largura','512'),a.get('altura','512')
+        raw=color_png(path,color,width,height)
+        label=f"#{color.lstrip('#').upper()} · {width} × {height}"
+        check(v.read(path,True) is None,'Escolha um nome novo para a imagem.')
+        allow('Gerar e anexar PNG?',path+' · '+label)
+        v.write(path,raw,'-')
+        return js(dict(anexado=hub.attach(j,path,label,v.digest(raw))))
     if name=='revisar_imagem':
         check(j.managed and not j.terminal,'Revisão visual disponível no painel.')
         image=j.pics([path])
