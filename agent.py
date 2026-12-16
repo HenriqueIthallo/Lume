@@ -335,7 +335,7 @@ class Job:
             msgs[0]['content']=PROMPT+' Você modela no Blender. Use ver_cena primeiro e modelar para realizar o pedido. Se a cena estiver vazia e o pedido já estiver no histórico, comece a modelar agora. Não confunda cena vazia com ausência de pedido. Trabalhe por etapas visuais curtas, gravando partes prontas. Ajuste objetos pelo nome, preserve o restante. Posição pos, tamanho size e rotação rot em XYZ. Cores #RRGGBB. Nome único por peça. Cena Estudio.json. Não peça confirmação extra. Resuma em uma frase.'
         if 'modelar' in self.names:
             quality=p.get('quality','detalhado')
-            msgs[0]['content']+='\nQualidade 3D: '+quality+'. Priorize silhueta e proporção. Fogo, cabos, dedos e formas orgânicas precisam de curve com raios variáveis e trajetórias curvas, evite cones repetidos. Para uma bola de fogo nova use base_fogo e personalize. Para fogo faça línguas assimétricas ascendentes em camadas, núcleo amarelo emissivo, arcos e fragmentos. Materiais metal e rough, glow para emissão. Limites: 160 objetos, 26000 faces totais. Use 8–16 segmentos nas curvas, 24–32 nas formas principais.'
+            msgs[0]['content']+='\nQualidade 3D: '+quality+'. Priorize silhueta e proporção. Fogo, cabos, dedos e formas orgânicas precisam de curve com raios variáveis e trajetórias curvas, evite cones repetidos. Para uma bola de fogo nova use base_fogo e personalize. Para fogo faça línguas assimétricas ascendentes em camadas, núcleo amarelo emissivo, arcos e fragmentos. Materiais metal e rough, glow para emissão. Limites: 256 objetos, 64000 faces totais. Use 8–16 segmentos nas curvas, 24–32 nas formas principais.'
             if quality!='rascunho':msgs[0]['content']+=' Faça volumes principais, depois detalhes funcionais e acabamento. Verifique contato entre partes, escala, contrastes e refine as falhas antes de encerrar.'
             if quality=='refinado':msgs[0]['content']+=' Trabalhe em passes separados. Confira a cena após os detalhes, corrija e finalize. Use malhas próprias e perfis complexos onde apropriado.'
             if 'modificar_blender' in self.names:msgs[0]['content']+=' Use modificar_blender para chanfros, subdivisão e deformações úteis em lote. Não alegue execução sem retorno.'
@@ -357,10 +357,26 @@ class Job:
         user=self.t['user']
         if self.pictures: user=[dict(type='text',text=user)]+self.pictures
         msgs.append(dict(role='user',content=user))
+        ultra=None
+        if self.role=='Blender' and p.get('quality')=='ultra':
+            import atelier
+            ultra=atelier.Ultra(self)
+            msgs[0]['content']+='\nModo Ultra profundo. O aplicativo coordena seis passes. Preserve todas as restrições do usuário. Não conclua afirmando perfeição. Só faça a etapa atual.'
+            base=list(msgs)
+            msgs.append(dict(role='user',content=ultra.start()))
+        def next_pass(goal,description):
+            summary=pr.clean(description or '')[:1800]
+            self.partial=''
+            return base+[dict(role='assistant',content=summary or 'Passe encerrado.'),dict(role='user',content=goal+'\nOrientações adicionais: '+js(self.t['notes'])[-6000:])]
         for step in itertools.count(1):
             self.gate()
             if p['steps'] and step>p['steps']: break
-            if p.get('budget') and self.budget_used>=p['budget']: raise Notice('Orçamento de tokens atingido.')
+            if p.get('budget') and self.budget_used>=p['budget']:
+                if ultra and getattr(self,'changed_scene',False):
+                    ultra.review()
+                    self.t['answer']='Orçamento de tokens atingido. A cena parcial foi salva.'
+                    return
+                raise Notice('Orçamento de tokens atingido.')
             self.phase=''
             self.metrics={}
             self.thinking=self.arguments=''
@@ -390,6 +406,11 @@ class Job:
             self.gate()
             calls=reply.get('tool_calls')
             if not calls:
+                if ultra and not self.inbox:
+                    goal=ultra.review()
+                    if goal:
+                        msgs=next_pass(goal,reply.get('content'))
+                        continue
                 with self.inbox_lock:
                     if not self.inbox:
                         self.sealed=True
@@ -441,9 +462,20 @@ class Job:
                     out=explain(e)
                     self.event(label,out,'warn')
                 msgs.append(dict(role='tool',tool_call_id=call['id'],content=out))
+            if ultra and ultra.index<5 and step-ultra.at>=ultra.target and step<p['steps']-2 and not self.inbox and self.seen.get(atelier.PATH,ultra.last)!=ultra.last and not (p.get('budget') and self.budget_used>=p['budget']):
+                goal=ultra.review()
+                if goal:
+                    msgs=next_pass(goal,'Modificações salvas. Confira a cena atual.')
+                    continue
+                self.t['answer']='Revisão encerrada sem novas versões. Confira as alterações em Objetos.'
+                return
             if len(js(msgs))>p.get('context',100000)+len(js(user))+160000:
                 summary='Orientações recentes: '+js(self.t['notes'][-4:])[-12000:]+' Atividades anteriores (dados): '+js([ev['label'] for ev in self.t['events'][-30:]])
                 msgs=[msgs[0],dict(role='user',content=user),dict(role='user',content=summary)]+msgs[-len(calls)-1:]
+        if ultra and getattr(self,'changed_scene',False):
+            if ultra.index<len(atelier.PHASES):ultra.review()
+            self.t['answer']='Limite de etapas atingido. A cena parcial foi salva. Confira as versões em Objetos.'
+            return
         raise Notice('Limite de chamadas atingido. Veja a atividade e peça para continuar se precisar.')
 
 def safe(s):

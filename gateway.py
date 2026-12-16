@@ -67,7 +67,7 @@ def profile(d,save=False):
     p['effort']=d.get('effort','')
     check(isinstance(p['effort'],str) and re.fullmatch('[a-z0-9_-]{0,32}',p['effort']),'Esforço inválido.')
     p['quality']=d.get('quality','detalhado')
-    check(p['quality'] in ('rascunho','detalhado','refinado'))
+    check(p['quality'] in ('rascunho','detalhado','refinado','ultra'))
     p['autoBlend']=bool(d.get('autoBlend',True))
     p['budget']=int(d.get('budget',0))
     check(p['budget']>=0,'Orçamento inválido.')

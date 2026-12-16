@@ -200,7 +200,7 @@ async function studioOpen(){
  if(studioOn)return;
  studioOn=true;document.body.classList.add('inStudio');
  $('atelier').hidden=false;$('studioToggle').setAttribute('aria-pressed','true');
- $('prompt').placeholder='Descreva o modelo ou peça uma mudança…';
+ $('prompt').placeholder=active().quality==='ultra'?'Ultra profundo · descreva o que refinar…':'Descreva o modelo ou peça uma mudança…';
  $('studioInfo').textContent='Abrindo Estudio.json…';
  await pullScene()
 }
@@ -227,11 +227,20 @@ $('more3').onclick=()=>$('atelier').classList.toggle('wide');
 function sceneObjects(){
  openPanel('Objetos · Estudio.json',`<p class="hint">O chat atualiza esta cena automaticamente. Para abrir o Blender completo, feche o servidor e execute <code>lume studio</code> com o Termux:X11 ativo.</p>
  ${revision==='-'?btn('demoFire','Exemplo · Bola de fogo'):''}${btn('newShape','Adicionar forma','primary')}${model3.objects.map((o,i)=>`<button class="tile" data-part="${i}"><i style="background:${o.color};width:16px;height:16px;border-radius:4px"></i>${esc(o.name)} · ${esc(o.type)}</button>`).join('')}
- ${btn('undo3','Desfazer última edição')}${btn('from3','Importar cena JSON')}`,'objects3');
+ ${btn('versions3','Versões do Ultra')}${btn('undo3','Desfazer última edição')}${btn('from3','Importar cena JSON')}`,'objects3');
  panel.querySelectorAll('[data-part]').forEach(b=>b.onclick=()=>editPart(+b.dataset.part));
  if($('demoFire'))$('demoFire').onclick=async()=>{
     const r=await call('atelier',{hash:'-',demo:'fogo'});
     if(studioOn){studioSeq++;paintStudio(r);sheet.close();pullScene()}
+ };
+ $('versions3').onclick=async()=>{
+    const hash=revision,rows=await call('atelier',{versions:true});
+    openPanel('Versões do Ultra',rows.map((r,i)=>btn('rev'+i,esc(r.title+' · '+new Date(r.stamp*1000).toLocaleString('pt-BR')),'tile')).join('')||'<p>Nenhuma versão salva neste projeto.</p>');
+    rows.forEach((r,i)=>$('rev'+i).onclick=async()=>{
+       if(!confirm('Restaurar esta versão da cena? Você pode desfazer a troca.'))return;
+       const data=await call('atelier',{restoreVersion:r.id,hash});
+       if(studioOn){studioSeq++;paintStudio(data);sheet.close();pullScene()}
+    })
  };
  $('newShape').onclick=()=>editPart(-1);
  $('undo3').onclick=async()=>{if(confirm('Desfazer a última edição da cena?')){await call('undo',{path:'Estudio.json'});sheet.close();pullScene()}};

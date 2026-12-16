@@ -110,7 +110,7 @@ def parse(raw,path):
         pts=[[x,-z,y] for x,y,z in read(p['attributes']['POSITION'],'<fff')]
         faces=list(read(p['indices'],'<III'))
         total+=len(faces)+len(pts)
-        check(total<=140000)
+        check(total<=235000)
         col=doc['materials'][p['material']]['pbrMetallicRoughness']['baseColorFactor']
         color='#'+''.join('%02x'%round(max(0,min(1,q))**(1/2.2)*255) for q in col[:3])
         check(re.fullmatch('#[a-f0-9]{6}',color))

@@ -18,7 +18,7 @@ def vec(a,positive=False):
     return a
 def validate(obj):
     data=obj['objects']
-    check(isinstance(data,list) and 1<=len(data)<=160,'Use de 1 a 160 objetos.')
+    check(isinstance(data,list) and 1<=len(data)<=256,'Use de 1 a 256 objetos.')
     result=[]
     for i,x in enumerate(data):
         typ=x['type']
@@ -81,11 +81,13 @@ def geometry(item):
     return out
 def meshes(scene):
     result=[]
-    count=0
+    count=vertices=triangles=0
     for item in scene['objects']:
         m=geometry(item)
         count+=len(m['faces'])
-        check(count<=26000,'Cena acima de 26 mil faces.')
+        vertices+=len(m['points'])
+        triangles+=sum(len(f)-2 for f in m['faces'])
+        check(count<=64000 and vertices<=105000 and triangles<=130000,'Reduza a cena para 64 mil faces, 105 mil vértices e 130 mil triângulos.')
         result.append(m)
     return result
 def glb(parts):

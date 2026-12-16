@@ -276,6 +276,9 @@ def main():
         elif cmd=='limite':
             meter=rate.meter(g.config())
             print(f"Perfil · {meter['used']}/{meter['cap']} nos últimos 60 s · próxima chamada em {meter['wait']} s")
+        elif cmd=='qualidade' and len(sys.argv)==3:
+            g.profile({**g.config(),'quality':sys.argv[2]},True)
+            print('Qualidade salva.')
         elif cmd=='capacidades':print(v.js(g.capabilities(g.config())))
         elif cmd=='esforco' and len(sys.argv)==3:
             g.profile({**g.config(),'effort':'' if sys.argv[2]=='auto' else sys.argv[2]},True)

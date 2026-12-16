@@ -1,4 +1,14 @@
-# Lume 3.2.0 para Termux
+# Lume 3.3.0 para Termux
+
+## Ultra profundo
+
+Abra o perfil do modelo e escolha **Detalhe da modelagem → Ultra profundo**. Revise o limite de chamadas e salve. O botão **Usar 36 etapas** ajusta o limite para todo o perfil. O estúdio respeita o menor limite entre esse valor e 72 etapas, inclusive se o perfil estiver configurado para execução contínua. O orçamento de tokens é conferido entre chamadas. O esforço de raciocínio do provedor é independente.
+
+Abra o painel Blender na sessão do modelo e peça o refinamento. No terminal, use `lume qualidade ultra` e depois `lume modelar "Refine mantendo a silhueta e as cores"`. Volte com `lume qualidade detalhado`.
+
+O estúdio trabalha em até seis passes. Revisa estrutura, encaixes, formas secundárias, detalhes finos, materiais e acabamento. Após cada passe, compara versões, mede a geometria e indica possíveis peças isoladas ou coincidentes. A análise é geométrica, sem envio de imagens. O agente pode parar antes se não iniciar edições, após duas revisões seguidas sem versão inédita ou ao atingir os limites. Pode levar tempo e consumir muitas chamadas. Pause ou interrompa pelo painel.
+
+Em **Blender → Objetos → Versões do Ultra**, restaure uma das oito versões mais recentes do projeto, incluindo a cena de partida quando disponível. A restauração exige tarefas encerradas no projeto e pode ser desfeita. O limite global por cena é de 256 peças, 64 mil faces, 105 mil vértices, 130 mil triângulos e 4 MB de JSON. Os limites por malha individual continuam valendo.
 
 ## Modelagem e esforço na 3.2.0
 

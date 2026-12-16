@@ -103,7 +103,8 @@ function settings(name=S.active){
  <div id="capInfo" class="hint"></div>
  <label class="field">Esforço de raciocínio<select id="effort"></select></label>
  <div class="small" id="effortHint"></div><button class="secondary" id="tryEffort">Testar esforço selecionado</button>
- <label class="field">Detalhe da modelagem<select id="quality">${opt2({rascunho:'Rascunho',detalhado:'Detalhado',refinado:'Refinado · mais etapas'},p.quality||'detalhado')}</select></label>
+ <label class="field">Detalhe da modelagem<select id="quality">${opt2({rascunho:'Rascunho',detalhado:'Detalhado',refinado:'Refinado · mais etapas',ultra:'Ultra profundo · 6 passes'},p.quality||'detalhado')}</select></label>
+ <div id="ultraHint" class="hint">Ultra profundo no Blender · até 6 passes e 72 etapas. Pode levar vários minutos e gastar mais tokens. Confira Chamadas por vez em Ajustes avançados. <button type="button" class="secondary" id="setUltraLimit">Usar 36 etapas</button></div>
  ${tick('autoBlend','Gerar .blend ao concluir no estúdio se instalado',p.autoBlend!==false)}
  <div id="bill"  class="hint"></div><div class="row">${btn('load','Consultar modelos','secondary','list')}${btn('save','Salvar e usar','primary')}</div><div id="found"></div>
  ${name===S.active&&p.ready?btn('probe','Medir latência do perfil salvo'):''}
@@ -122,6 +123,9 @@ function settings(name=S.active){
  </details><p class="small">A conversa recente e o conteúdo lido pela IA vão ao provedor selecionado. A cobrança depende do modelo e do número de chamadas. Não há troca automática.</p>
  ${Object.hasOwn(S.profiles,name)?btn('remove','Remover perfil e chave','danger'):''}`,'settings');
  if($('probe'))$('probe').onclick=async()=>{if(confirm('Enviar um teste de até 512 tokens ao perfil salvo? Pode haver cobrança.')){const r=await call('probe');toast('Resposta em '+r.tempo+' s · primeiro token '+(r.primeiro??'–')+' s')}};
+ $('setUltraLimit').onclick=()=>{$('steps').value=36;toast('36 etapas por tarefa neste perfil. Salve para aplicar.')};
+ $('quality').onchange=()=>{$('ultraHint').hidden=$('quality').value!=='ultra'};
+ $('quality').onchange();
  $('provider').onchange=e=>settings(e.target.value);
  let caps=null,route='';
  const identity=()=>JSON.stringify([$('base').value,$('mid').value.trim(),$('auth').value]);

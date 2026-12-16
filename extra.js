@@ -18,7 +18,7 @@ function liveText(j){
  paint(p,j.partial||'');$('thinking').hidden=!j.thought;
  if(j.thought){let near=q.scrollTop+q.clientHeight>=q.scrollHeight-50;paint(q,j.thought);if(follow&&near)q.scrollTop=q.scrollHeight}
  a.hidden=!j.args;if(j.args){a.textContent=j.args;if(follow)a.scrollTop=a.scrollHeight}
- $('stats').textContent=(j.paused?'Pausa no próximo passo · ':'')+'Etapa '+j.t.step+(j.estimate?' · ≈'+statsNum(j.estimate)+' tokens · ≈'+(j.rate||0)+' t/s':' · '+(j.wait||0)+' s');
+ $('stats').textContent=(j.paused?'Pausa no próximo passo · ':'')+(j.t.cycle?'Ultra '+j.t.cycle+'/6 · ':'')+'Etapa '+j.t.step+(j.estimate?' · ≈'+statsNum(j.estimate)+' tokens · ≈'+(j.rate||0)+' t/s':' · '+(j.wait||0)+' s');
  $('pause').textContent=j.paused?'Retomar':'Pausar'
 }
 $('pause').onclick=async()=>{if(current){const paused=!current.paused;await call('pause',{id:current.id,paused});$('pause').textContent=paused?'Retomar':'Pausar';if(paused)toast('Pausa antes da próxima ação. A chamada atual pode terminar.')}};
