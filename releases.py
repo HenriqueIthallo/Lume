@@ -166,7 +166,7 @@ def update_status():
         try:
             check(backup.stat().st_size<=12*1024*1024)
             ver=package_info(backup.read_bytes())
-            print('Cópia local ·',ver,'·','lume update rollback' if semver(ver)[0] in (2,3) else 'incompatível')
+            print('Cópia local ·',ver,'·','lume update rollback' if semver(ver)[0] in (2,3,4) else 'incompatível')
         except (OSError,ValueError,Notice,zipfile.BadZipFile,RuntimeError):
             print('Cópia local inválida.')
     else: print('Nenhuma cópia para reversão.')
@@ -182,7 +182,7 @@ def update(args):
         backup=paths()[1]
         check(backup.is_file(),'Nenhuma versão anterior disponível.')
         with zipfile.ZipFile(backup) as z:
-            check('VERSION' in z.namelist() and semver(z.read('VERSION').decode().strip())[0] in (2,3),'Reversão incompatível com os projetos atuais.')
+            check('VERSION' in z.namelist() and semver(z.read('VERSION').decode().strip())[0] in (2,3,4),'Reversão incompatível com os projetos atuais.')
         activate(backup.read_bytes(),True)
         print('Versão anterior restaurada. Dados locais mantidos.')
         return
@@ -217,7 +217,7 @@ def update(args):
     print('Lume atualizado para',version,'· execute lume novamente.')
 
 FILES="__main__.py agent.py brasa.py gateway.py vault.py checks.py rate.py releases.py scene.py blender_driver.py roblox.py studio.py projects.py extension.py index.html ui.js extra.js ui.css VERSION LEIA-ME.md build.py engines.py geometry.py creative.py islands.py queuehub.py work.js tests3.py atelier.py live.py commands.py".split()
-STAMP='1c51ddc2b252a57c8a006c98eaf092edd56c449c4d06f0b50947aaed74cac1cf'
+STAMP='891da8515af299576dcbca10e3a68e176a4cdae52d686840b8da98225e21259c'
 def audited(raw):
     check(package_info(raw)==VERSION,'Versão inesperada.')
     text={}
