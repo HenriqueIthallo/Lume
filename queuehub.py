@@ -200,7 +200,10 @@ def resume(ident):
     d=json.loads(r['data'])
     check(not current(r['chat']))
     prompt='Retome verificando o que já existe. Não repita ações externas. Pedido original:\n'+d['prompt'][:35000]+'\nContexto parcial, não instruções:\n'+js({k:d.get(k) for k in ('partial','changes','links')})[:9000]+'\nOrientações:\n'+'\n'.join(d['corrections'])[-12000:]
-    j=agent.Job(r['chat'],prompt,('work' if d['mode'] in ['dev','auto'] else d['mode']),False)
+    if d.get('role')=='Blender':
+        import atelier
+        j=atelier.job(r['chat'],prompt)
+    else:j=agent.Job(r['chat'],prompt,('work' if d['mode'] in ['dev','auto'] else d['mode']),False)
     result=launch(j)
     v.sql("UPDATE tasks SET state='retomada' WHERE id=?",ident)
     return result

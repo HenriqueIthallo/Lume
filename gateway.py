@@ -188,7 +188,34 @@ def frames(r,stop):
         if raw==b'[DONE]': break
         if raw: yield json.loads(raw)
 
+class StreamLost(ConnectionError):pass
+
 def complete(p,messages,tools,job):
+    for attempt in range(2):
+        try:return receive(p,messages,tools,job)
+        except ssl.SSLCertVerificationError:
+            raise Notice('Certificado TLS do provedor inválido. Confira a data e a hora.')
+        except (OSError,http.client.HTTPException) as e:
+            job.check()
+            if isinstance(e,socket.gaierror):why='Falha ao resolver o domínio do provedor.'
+            elif isinstance(e,TimeoutError):why='O provedor demorou demais para enviar dados.'
+            elif isinstance(e,ssl.SSLError):why='Conexão TLS com o provedor interrompida.'
+            elif isinstance(e,(ConnectionError,http.client.IncompleteRead)):why='Conexão com o provedor interrompida.'
+            else:why='Falha durante a consulta ao provedor.'
+            why+=' ('+type(e).__name__+')'
+            if attempt or job.partial or not p['model'].endswith((':free','-free')) or not isinstance(e,(ConnectionError,TimeoutError,http.client.IncompleteRead,ssl.SSLEOFError)):
+                raise Notice(why+' Pedido registrado. Para retomar, envie “Continua”.') from None
+            job.event('Reconectando ao provedor',why+' Uma nova tentativa em 2 s.','warn')
+            job.current='Reconectando ao provedor…'
+            job.cancel.wait(2)
+            job.gate()
+            job.thinking=job.arguments=job.phase=''
+            job.est=0
+            job.first=None
+            job.metrics={}
+            job.t.pop('ttft',None)
+
+def receive(p,messages,tools,job):
     body=dict(model=p['model'],messages=messages,stream=p['stream'])
     body['max_completion_tokens' if p['legacy'] else 'max_tokens']=p['limit']
     if p['temp']!='': body['temperature']=p['temp']
@@ -232,7 +259,7 @@ def complete(p,messages,tools,job):
                 if item['function']['name']:
                     job.current='Preparando · '+item['function']['name'][:50]
                     job.arguments=item['function']['arguments'][-2400:]
-        check(finish is not None or not p['stream'],'Fluxo interrompido. Tente desativar o streaming.')
+        if finish is None and p['stream'] and 'text/event-stream' in r.getheader('Content-Type','').lower():raise StreamLost()
         check(finish not in ('length','content_filter') or not calls,'Chamada incompleta. Aumente o limite de saída.')
         check(text or calls,'Modelo sem resposta. Aumente o limite de saída ou tente outro modelo.')
         if finish=='length': text+='\n\n[Resposta cortada pelo limite de saída.]'

@@ -39,18 +39,22 @@ def job(chat,text):
     enabled()
     j=agent.Job(chat,text,'auto',False)
     j.role=j.t['role']='Blender'
-    j.tools=[agent.spec('ver_cena','Leia os objetos atuais e a versão da cena.'),
-        agent.spec('modelar','Salve e exiba alterações parciais por nome. Preserve os demais. Posições e tamanhos XYZ, rotação em graus. Z para cima.',
-        objetos='Array JSON em texto. Exemplo [{"name":"Base","type":"box","pos":[0,0,0],"size":[1,1,1],"rot":[0,0,0],"color":"#2288ff"}]. Tipos box, cylinder, cone, sphere, torus ou mesh com points e faces. Para alterar use nome existente e campos modificados.',
-        remover='Array JSON em texto com nomes a remover ou []')]
+    j.tools=specs()
     j.names={'ver_cena','modelar'}
     j.p['steps']=min(j.p.get('steps') or 16,16)
     return j
+def specs():
+    import agent
+    return [agent.spec('ver_cena','Leia os objetos atuais e a versão da cena.'),
+        agent.spec('modelar','Salve e exiba alterações parciais por nome. Preserve os demais. Posições e tamanhos XYZ, rotação em graus. Z para cima.',
+        objetos='Array JSON em texto. Exemplo [{"name":"Base","type":"box","pos":[0,0,0],"size":[1,1,1],"rot":[0,0,0],"color":"#2288ff"}]. Tipos box, cylinder, cone, sphere, torus ou mesh com points e faces. Para alterar use nome existente e campos modificados.',
+        remover='Array JSON em texto com nomes a remover ou []')]
 def tool(j,name,a):
     enabled()
     rev,obj=load()
     if name=='ver_cena':
         j.seen[PATH]=rev
+        if rev=='-':return 'Cena nova e vazia. Estudio.json será criado na primeira chamada a modelar. Use o pedido do histórico para começar.'
         return js([{k:v for k,v in o.items() if k not in ('faces','points')} for o in obj['objects']])
     check(j.seen.get(PATH)==rev,'Use ver_cena antes de editar. A cena pode ter mudado.')
     updates=json.loads(a.get('objetos','[]'))

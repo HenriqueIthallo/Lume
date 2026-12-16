@@ -266,7 +266,7 @@ function paintImages(){
  [...$('attachments').children].forEach((e,i)=>e.onclick=()=>{images.splice(i,1);paintImages()})
 }
 function eventHTML(a,expanded=false){
- return a.map(e=>`<details ${expanded||e.label==='plano'?'open':''}><summary class="${e.status==='warn'?'error':''}">${e.status==='warn'?'!':'✓'} ${esc(e.label)} <small>· ${e.ms!=null?esc(e.ms)+' ms':'+'+esc(e.sec)+' s'}</small></summary><pre>${esc(e.detail)}</pre></details>`).join('')
+ return a.map(e=>`<details ${expanded||e.label==='plano'?'open':''}><summary class="${e.status==='warn'?'error':''}">${e.status==='warn'?'!':'✓'} ${esc(e.label)} <small>· ${e.ms!=null?esc(e.ms)+' ms':'aos '+esc(e.sec)+' s'}</small></summary><pre>${esc(e.detail)}</pre></details>`).join('')
 }
 function activity(){
  const a=current?[...turns,current.t]:turns;
@@ -296,7 +296,7 @@ scrollbox.onclick=e=>{
  let b=e.target.closest('button');if(!b)return;
  if(b.matches('.copycode'))copy(b.parentElement.nextElementSibling.textContent);
  if(b.dataset.copy)copy(turns[+b.dataset.copy].answer);
- if(b.dataset.reuse){let t=turns[+b.dataset.reuse];$('prompt').value=t.user;images=t.images.slice();paintImages();resize();$('prompt').focus()}
+ if(b.dataset.reuse){let t=turns[+b.dataset.reuse];if(t.role==='Blender'&&!busy)studioOpen();$('prompt').value=t.user;images=t.images.slice();paintImages();resize();$('prompt').focus()}
 };
 let follow=false;
 $('jumpEnd').onclick=()=>{scrollbox.scrollTop=scrollbox.scrollHeight};
@@ -353,7 +353,10 @@ async function choose(id,turnId){
  if(id){
    const [t,j]=await Promise.all([call('turns',{chat:id}),call('poll',{chat:id})]);
    if(gen!==generation)return;
-   turns=t;working(!!j.id);paint();if(j.id){current=j;renderJob(j);poll(gen)}
+   turns=t;working(!!j.id);paint();
+   const role=j.t?.role||t.at(-1)?.role;
+   if(role==='Blender')studioOpen();else if(role&&studioOn)studioClose();
+   if(j.id){current=j;renderJob(j);poll(gen)}
    if(turnId){
      const row=$('thread').children[t.findIndex(x=>x.turnId===turnId)];
      if(row){row.classList.add('found');row.scrollIntoView({block:'start'});setTimeout(()=>row.classList.remove('found'),4500)}

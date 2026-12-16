@@ -106,7 +106,7 @@ function drawJobs(n,entries,done){
     $('ps'+i).onclick=async()=>{await jobControl(a,'pause',{paused:a.state!=='pausa'});refreshBoard()};
     $('end'+i).onclick=async()=>{if(confirm('Interromper a tarefa e seus agentes?')){await jobControl(a,'stop',{});refreshBoard()}}
    }else if($('again'+i))$('again'+i).onclick=async()=>{
-     if(confirm('Retomar com o perfil atual em modo supervisionado? A orientação parcial será reenviada.')){const r=await call('resume',{id:a.id});await choose(r.chat)}
+     if(confirm(a.role==='Blender'?'Retomar no Blender com o perfil atual e salvar a cena por etapas?':'Retomar com o perfil atual em modo supervisionado? A orientação parcial será reenviada.')){const r=await call('resume',{id:a.id});await choose(r.chat)}
    }
  })
 }

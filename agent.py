@@ -116,7 +116,9 @@ def run_tool(job,name,a):
         import commands
         return pr.clean(js([f for f in v.files() if commands.permitted(f['path'])]))[:28000]
     if name=='ler':
-        raw=v.read(path)
+        raw=v.read(path,path=='Estudio.json')
+        if raw is None:
+            return 'Cena ainda não salva. Não há arquivo no disco. Use ver_cena e modelar se disponíveis ou abra o painel Blender.'
         job.seen[path]=v.digest(raw)
         s=pr.clean(as_text(raw))
         start=max(0,int(a.get('inicio','0')))
@@ -205,6 +207,9 @@ class Job:
             self.tools+=creative.specs(spec,rights)
             if mode=='dev':
                 self.tools+=[spec('delegar','Distribua tarefas independentes, em arquivos distintos. Aguarde a síntese. Até quatro por grupo.',equipe='Array JSON serializado com objetos papel e tarefa. Papéis: '+', '.join(hub.ROLES))]
+        if edit and rights.get('studio',True) and self.autonomous and pr.isolated():
+            import atelier
+            self.tools+=atelier.specs()
         if edit and self.autonomous and pr.isolated():
             self.tools+=[spec('terminal','Execute um único comando interno do projeto. Sem shell. ls, tree, pwd, cat, head, tail, wc, grep, stat, sha256, touch, mkdir, cp, mv, rm. Antes de mover ou apagar, leia o arquivo.',comando='Exemplo: cp base.lua novo.lua')]
         self.names={x['function']['name'] for x in self.tools}
@@ -319,16 +324,23 @@ class Job:
             msgs[0]['content']+='\nPara imagens de uma cor use só imagem_cor. Ela já anexa o PNG. Escolha uma cor se necessário. Evite etapas e arquivos extras. Use blender apenas para cenas 3D.'
         if 'blender' in self.names and not scene.executable():
             msgs[0]['content']+='\nBlender indisponível. A ferramenta blender só pode exportar glb, obj e zip. Ofereça o ZIP apenas se solicitado. Comando do usuário para instalar: lume install blender.'
-        if 'modelar' in self.names:
-            msgs[0]['content']=PROMPT+' Você modela no Blender. Use ver_cena primeiro e modelar para realizar o pedido. Trabalhe por etapas visuais curtas, gravando partes prontas. Ajuste objetos pelo nome, preserve o restante. Posição pos, tamanho size e rotação rot em XYZ. Cores #RRGGBB. Nome único por peça. Cena Estudio.json. Não peça confirmação extra. Resuma em uma frase.'
+        if 'modelar' in self.names and self.role!='Blender':
+            msgs[0]['content']+='\nPara continuar um modelo do estúdio use ver_cena e modelar. Uma cena vazia é normal. Crie a primeira peça do pedido anterior quando o usuário pedir para continuar.'
+        if 'modelar' in self.names and self.role=='Blender':
+            msgs[0]['content']=PROMPT+' Você modela no Blender. Use ver_cena primeiro e modelar para realizar o pedido. Se a cena estiver vazia e o pedido já estiver no histórico, comece a modelar agora. Não confunda cena vazia com ausência de pedido. Trabalhe por etapas visuais curtas, gravando partes prontas. Ajuste objetos pelo nome, preserve o restante. Posição pos, tamanho size e rotação rot em XYZ. Cores #RRGGBB. Nome único por peça. Cena Estudio.json. Não peça confirmação extra. Resuma em uma frase.'
         previous=[]
         size=0
         for t in reversed(v.history(self.chat,20)):
-            if not t['answer']: continue
-            size+=len(t['user'])+len(t['answer'])
+            interrupted=bool(t.get('error'))
+            if not t['answer'] and not interrupted:continue
+            if t.get('error')=='Interrompido por você.':continue
+            answer=t['answer'] or ''
+            if interrupted:
+                answer+='\n[Tarefa interrompida. Pedido pendente. Se o usuário pedir para continuar, retome este objetivo conferindo o estado atual. Não repita ações externas.]'
+            size+=len(t['user'])+len(answer)
             if size>p.get('context',100000): break
             prior=t['user']+'\n'+'\n'.join(t.get('notes',[]))[-8000:]
-            previous[:0]=[dict(role='user',content=pr.clean(prior)),dict(role='assistant',content=pr.clean(t['answer']))]
+            previous[:0]=[dict(role='user',content=pr.clean(prior)),dict(role='assistant',content=pr.clean(answer))]
         msgs.extend(previous)
         user=self.t['user']
         if self.pictures: user=[dict(type='text',text=user)]+self.pictures

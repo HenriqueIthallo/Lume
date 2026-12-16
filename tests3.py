@@ -179,3 +179,42 @@ def local(ok,reject):
     pr.select(first)
     ok(v.read('fotos/base.txt')==b'')
     pr.select(old)
+    pr.new_session('Reconexão')
+    missing=agent.Job('','Verificar','auto',False)
+    ok('modelar' in missing.names and 'ainda não salva' in agent.run_tool(missing,'ler',dict(arquivo=atelier.PATH)))
+    fail=atelier.job('','Crie uma torre de madeira')
+    fail.p['model']='demo-free'
+    fail.p['stream']=True
+    v.put(rate.STORE,{})
+    with patch.object(g,'request',side_effect=ConnectionResetError()),patch.object(fail.cancel,'wait'),patch.object(rate,'reserve'):
+        fail.run()
+    ok('ConnectionResetError' in fail.t['error'] and fail.t['requests']==2)
+    ok(not v.files())
+    fail.managed=True
+    h.mark(fail,'falhou')
+    cont=atelier.job(fail.chat,'Continua')
+    recorded=[]
+    def resume_model(p,msgs,tools,j):
+        recorded.append(v.js(msgs))
+        if j.t['step']==1:return calls(('ver_cena',{}))
+        if j.t['step']==2:return calls(('modelar',item))
+        return answered('Feito')
+    with patch.object(g,'complete',resume_model):cont.run()
+    ok('torre de madeira' in recorded[0] and 'interrompida' in recorded[0])
+    ok('Cena nova' in recorded[1] and not cont.t['error'])
+    ok(atelier.load()[1]['objects'][0]['name']=='Base')
+    with patch.object(h,'launch',side_effect=lambda j:j):
+        recovered=h.resume(fail.id)
+        ok(recovered.role=='Blender' and recovered.names==cont.names)
+    class Response(io.BytesIO):
+        def getheader(self,*args):return 'text/event-stream'
+    def stream(text,finish=None):
+        return Response(('data: '+v.js(dict(choices=[dict(delta=dict(content=text),finish_reason=finish)]))+'\n\n').encode())
+    for model,first,count in [('demo-free','',2),('demo-free','Parcial',1),('demo','',1)]:
+        j=atelier.job('','Teste')
+        j.p.update(stream=True,model=model)
+        with patch.object(g,'request',side_effect=[(io.BytesIO(),stream(first)),(io.BytesIO(),stream('Sucesso','stop'))]),patch.object(j.cancel,'wait'),patch.object(rate,'reserve'):
+            j.run()
+        ok(j.t['requests']==count and j.t['answer']==('Sucesso' if count==2 else first))
+        ok(bool(j.t['error'])==(count==1))
+    pr.select(old)

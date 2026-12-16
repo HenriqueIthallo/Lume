@@ -1,4 +1,8 @@
-# Lume 3.1.0 para Termux
+# Lume 3.1.1 para Termux
+
+## Retomada na 3.1.1
+
+Se a rede cair, envie “Continua” na mesma conversa. Pedidos interrompidos permanecem no contexto recente. Tarefas do Blender retomadas em Tarefas mantêm as ferramentas de modelagem. Uma cena nova só cria Estudio.json ao salvar a primeira peça. Em modelos com sufixo -free ou :free, o Lume tenta uma reconexão por etapa após falhas transitórias sem texto de resposta. A nova chamada conta na cota.
 
 Servidor de chat no aparelho com agentes, arquivos e ferramentas de criação. A inferência usa o provedor escolhido.
 
