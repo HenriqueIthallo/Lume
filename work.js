@@ -209,7 +209,7 @@ function paintStudio(result){
  if(result.scene){
    preview(c,result.parts,$('studioZoom'));model3=result.scene;revision=result.hash
  }
- $('studioInfo').textContent=(result.desktop||'Edição local')+' · '+(model3.objects.length?model3.objects.length+' objetos · '+c.dataset.engine:'Adicione uma forma ou peça um modelo')
+ $('studioInfo').textContent=(result.desktop||((c.dataset.engine||'Prévia')+(result.engine?' · Blender disponível':' · sem Blender')))+' · '+(model3.objects.length?model3.objects.length+' objetos':'Adicione uma forma ou peça um modelo')
 }
 async function pullScene(){
  const seq=++studioSeq;
@@ -226,9 +226,13 @@ $('studioToggle').onclick=()=>studioOn?studioClose():studioOpen();
 $('more3').onclick=()=>$('atelier').classList.toggle('wide');
 function sceneObjects(){
  openPanel('Objetos · Estudio.json',`<p class="hint">O chat atualiza esta cena automaticamente. Para abrir o Blender completo, feche o servidor e execute <code>lume studio</code> com o Termux:X11 ativo.</p>
- ${btn('newShape','Adicionar forma','primary')}${model3.objects.map((o,i)=>`<button class="tile" data-part="${i}"><i style="background:${o.color};width:16px;height:16px;border-radius:4px"></i>${esc(o.name)} · ${esc(o.type)}</button>`).join('')}
+ ${revision==='-'?btn('demoFire','Exemplo · Bola de fogo'):''}${btn('newShape','Adicionar forma','primary')}${model3.objects.map((o,i)=>`<button class="tile" data-part="${i}"><i style="background:${o.color};width:16px;height:16px;border-radius:4px"></i>${esc(o.name)} · ${esc(o.type)}</button>`).join('')}
  ${btn('undo3','Desfazer última edição')}${btn('from3','Importar cena JSON')}`,'objects3');
  panel.querySelectorAll('[data-part]').forEach(b=>b.onclick=()=>editPart(+b.dataset.part));
+ if($('demoFire'))$('demoFire').onclick=async()=>{
+    const r=await call('atelier',{hash:'-',demo:'fogo'});
+    if(studioOn){studioSeq++;paintStudio(r);sheet.close();pullScene()}
+ };
  $('newShape').onclick=()=>editPart(-1);
  $('undo3').onclick=async()=>{if(confirm('Desfazer a última edição da cena?')){await call('undo',{path:'Estudio.json'});sheet.close();pullScene()}};
  $('from3').onclick=async()=>{
@@ -251,10 +255,12 @@ function editPart(i){
  const hash=revision,data=structuredClone(model3),obj=data.objects[i]||{name:'Peça '+(data.objects.length+1),type:'box',color:'#EB8A45',pos:[0,0,0],rot:[0,0,0],size:[1,1,1]};
  const axes=(key,title)=>`<h3>${title}</h3><div class="axes">${obj[key].map((x,n)=>field2(key+n,'XYZ'[n],x,'number')).join('')}</div>`;
  openPanel(i<0?'Adicionar forma':obj.name,`${field2('objectName','Nome',obj.name)}
- <div class="axes"><label class="field">Forma<select id="shape3">${opt2(obj.type==='mesh'?{mesh:'Malha'}:{box:'Cubo',sphere:'Esfera',cone:'Cone',cylinder:'Cilindro',torus:'Anel'},obj.type)}</select></label>${field2('color3','Material',obj.color,'color')}</div>
+ <div class="axes"><label class="field">Forma<select id="shape3">${opt2(obj.type==='curve'?{curve:'Curva 3D'}:obj.type==='mesh'?{mesh:'Malha'}:{box:'Cubo',sphere:'Esfera',cone:'Cone',cylinder:'Cilindro',torus:'Anel'},obj.type)}</select></label>${field2('color3','Material',obj.color,'color')}</div>
+ <div class="axes">${field2('metal','Metal',obj.metal??.06,'number')}${field2('rough','Rugosidade',obj.rough??.4,'number')}${field2('glow','Emissão',obj.glow??0,'number')}</div><small>Metal e rugosidade de 0 a 1 · emissão de 0 a 8</small>
  ${axes('pos','Posição')}${axes('size','Tamanho')}${axes('rot','Rotação em graus')}
  ${section2(btn('savePart','Aplicar','primary')+(i>=0?btn('duplicate3','Duplicar')+(data.objects.length>1?btn('remove3','Remover','danger'):'') :''))}`,'edit3');
  const apply=duplicate=>{
+   for(const k of ['metal','rough','glow'])obj[k]=$(k).valueAsNumber;
    obj.name=$('objectName').value.trim();obj.type=$('shape3').value;obj.color=$('color3').value;
    for(const key of ['pos','size','rot'])obj[key]=[0,1,2].map(n=>$(key+n).valueAsNumber);
    if(!obj.name)return toast('Nome obrigatório.');

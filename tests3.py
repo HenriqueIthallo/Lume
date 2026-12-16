@@ -161,7 +161,7 @@ def local(ok,reject):
     cli('rm copia.txt')
     ok(v.read('copia.txt',True) is None)
     j=atelier.job('','Criar')
-    ok(j.names=={'ver_cena','modelar'})
+    ok({'ver_cena','modelar'}<=j.names)
     item=dict(objetos='[{"name":"Base","type":"box"}]',remover='[]')
     reject(agent.run_tool,j,'modelar',item)
     agent.run_tool(j,'ver_cena',{})
@@ -193,6 +193,7 @@ def local(ok,reject):
     fail.managed=True
     h.mark(fail,'falhou')
     cont=atelier.job(fail.chat,'Continua')
+    cont.p['autoBlend']=False
     recorded=[]
     def resume_model(p,msgs,tools,j):
         recorded.append(v.js(msgs))
@@ -217,4 +218,38 @@ def local(ok,reject):
             j.run()
         ok(j.t['requests']==count and j.t['answer']==('Sucesso' if count==2 else first))
         ok(bool(j.t['error'])==(count==1))
+    pr.select(old)
+    pr.new_session('Materiais')
+    meta=dict(id='model-x',context_length=120000,top_provider=dict(max_completion_tokens=16000),supported_parameters=dict(reasoning_effort=dict(enum=['low','high','max'])))
+    p=g.profile(dict(g.config(),model='model-x',effort='high',quality='refinado'))
+    with patch.object(g,'catalog',return_value=[dict(id='wrong',context_length=1),meta]):
+        ok(g.capabilities(p)==dict(context=120000,output=16000,efforts=['low','high','max']))
+        reject(g.capabilities,dict(p,model='model-x-free'))
+    ok(g.metadata({'supported_parameters':['reasoning_effort']})==dict(context=None,output=None,efforts=[]))
+    reject(g.profile,dict(p,effort='invalid value'))
+    for effort in ['','max']:
+        with patch.object(rate,'reserve'),patch.object(g,'request',return_value=(io.BytesIO(),stream('OK','stop'))) as api:
+            j=agent.Job('','Pergunta','chat',False)
+            g.complete(dict(p,effort=effort,stream=True),[dict(role='user',content='OK')],[],j)
+            body=api.call_args.args[1]
+            ok(body.get('reasoning_effort')==(effort or None))
+    with patch.object(rate,'reserve'),patch.object(g,'request',return_value=(io.BytesIO(),io.BytesIO(b'{"choices":[{}]}'))) as api:
+        ok(g.effort_test(p)['ok'] and api.call_args.args[1]['reasoning_effort']=='high')
+    with patch.object(scene,'executable',return_value=None):
+        j=atelier.job('','Criar')
+        ok('modificar_blender' not in j.names)
+    with patch.object(scene,'executable',return_value='blender'):
+        ok('modificar_blender' in atelier.job('','Editar').names)
+    reject(scene.validate,dict(objects=[dict(type='curve',path=[[1,2,3,1]])]))
+    reject(scene.validate,dict(objects=[dict(type='sphere',metal=2)]))
+    reject(atelier.bake,scene.validate(scene.SAMPLE),[dict(name='Base',subdivide=20)])
+    agent.run_tool(j,'ver_cena',{})
+    agent.run_tool(j,'base_fogo',{})
+    reject(agent.run_tool,j,'base_fogo',{})
+    fire=atelier.load()[1]
+    parts=scene.meshes(fire)
+    ok(len(parts)==57 and sum(len(x['faces']) for x in parts)==12032)
+    ok(all(len(x['normals'])==len(x['points']) for x in parts))
+    exported=geometry.parse(scene.glb(parts),'fire.glb')
+    ok(len(exported)==57 and exported[0]['glow']>0)
     pr.select(old)

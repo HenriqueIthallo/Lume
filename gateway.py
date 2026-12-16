@@ -64,6 +64,11 @@ def profile(d,save=False):
         temp=temp,legacy=bool(d.get('legacy',False)))
     check(1<=p['limit']<=2_000_000,'Saída deve estar entre 1 e 2.000.000. Consulte a capacidade do provedor.')
     check(0<=p['steps']<=2**63-1,'Use um inteiro positivo, ou 0 para execução contínua.')
+    p['effort']=d.get('effort','')
+    check(isinstance(p['effort'],str) and re.fullmatch('[a-z0-9_-]{0,32}',p['effort']),'Esforço inválido.')
+    p['quality']=d.get('quality','detalhado')
+    check(p['quality'] in ('rascunho','detalhado','refinado'))
+    p['autoBlend']=bool(d.get('autoBlend',True))
     p['budget']=int(d.get('budget',0))
     check(p['budget']>=0,'Orçamento inválido.')
     p['showReason']=bool(d.get('showReason',True))
@@ -160,7 +165,7 @@ def request(url,body=None,p=None):
         conn.close()
         raise
 
-def models(p):
+def catalog(p):
     rate.reserve(p=p)
     try: conn,r=request(p['base']+'/models',p=p)
     except rate.RateLimited as e:
@@ -168,8 +173,48 @@ def models(p):
         raise
     try:
         a=json.loads(r.read(4000000))['data']
-        return sorted(x['id'] for x in a if isinstance(x.get('id'),str))[:6000]
+        return [x for x in a if isinstance(x,dict) and isinstance(x.get('id'),str)]
     finally: conn.close()
+
+def models(p):return sorted(x['id'] for x in catalog(p))[:6000]
+def capabilities(p):
+    check(p.get('model'),'Escolha um modelo.')
+    row=next((x for x in catalog(p) if x['id']==p['model']),None)
+    check(row is not None,'ID ausente no catálogo desta rota. Confira o ID exato.')
+    return metadata(row)
+def metadata(row):
+    sources=[row]+[row[k] for k in ('top_provider','limits','capabilities','metadata','model_info') if isinstance(row.get(k),dict)]
+    def number(*names):
+        for x in sources:
+            for k in names:
+                n=x.get(k)
+                if re.fullmatch('[1-9][0-9]{0,9}',str(n)):return int(n)
+    levels=[]
+    for x in sources:
+        schemas=[x]+[x[k] for k in ('parameters','supported_parameters') if isinstance(x.get(k),dict)]
+        for schema in schemas:
+            for key in ('reasoning_effort','reasoning_efforts','supported_reasoning_efforts','reasoning_effort_levels','supported_reasoning_effort','reasoning_levels','reasoning'):
+                a=schema.get(key)
+                if isinstance(a,dict):a=a.get('enum') or a.get('levels') or a.get('supported_efforts') or a.get('values')
+                if isinstance(a,list):
+                    for val in a:
+                        if isinstance(val,str) and re.fullmatch('[a-z0-9_-]{1,32}',val) and val not in levels and len(levels)<20:levels.append(val)
+    return dict(context=number('context_length','context_window','max_context_length','max_context_tokens','context_window_size'),
+                output=number('max_completion_tokens','max_output_tokens','max_tokens_out','max_output_length'),efforts=levels)
+def effort_test(p):
+    check(p['effort'] and p['model'],'Selecione modelo e esforço.')
+    body=dict(model=p['model'],messages=[dict(role='user',content='Responda OK.')],reasoning_effort=p['effort'],stream=False)
+    body['max_completion_tokens' if p['legacy'] else 'max_tokens']=min(32,p['limit'])
+    rate.reserve(p=p)
+    try:conn,r=request(p['base']+'/chat/completions',body,p)
+    except rate.RateLimited as e:
+        rate.block(e.delay,p)
+        raise
+    try:
+        data=json.loads(r.read(256000))
+        check(data.get('choices') and not data.get('error'),'Resposta inconclusiva.')
+        return dict(ok=True)
+    finally:conn.close()
 
 def frames(r,stop):
     if 'text/event-stream' not in r.getheader('Content-Type','').lower():
@@ -218,6 +263,7 @@ def complete(p,messages,tools,job):
 def receive(p,messages,tools,job):
     body=dict(model=p['model'],messages=messages,stream=p['stream'])
     body['max_completion_tokens' if p['legacy'] else 'max_tokens']=p['limit']
+    if p.get('effort'):body['reasoning_effort']=p['effort']
     if p['temp']!='': body['temperature']=p['temp']
     if p["stream"] and p.get("reportUsage"): body["stream_options"]={"include_usage":True}
     if tools: body['tools']=tools

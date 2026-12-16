@@ -177,7 +177,7 @@ function preview(canvas,items,slider=$('zoom')){
    for(const f of m.faces)count+=f.length-2
  }
  const mid=lo.map((x,i)=>(x+hi[i])/2),scale=2/(Math.hypot(...hi.map((x,i)=>x-lo[i]))||1);
- const tri=new Float32Array(count*27);
+ const tri=new Float32Array(count*36);
  let k=0;
  for(const m of items){
    const points=m.points.map(p=>p.map((x,i)=>(x-mid[i])*scale)),rgb=[1,3,5].map(i=>parseInt(m.color.slice(i,i+2),16)/255);
@@ -185,7 +185,7 @@ function preview(canvas,items,slider=$('zoom')){
     const a=points[f[0]],b=points[f[i-1]],c=points[f[i]];
     const u=b[0]-a[0],v=b[1]-a[1],w=b[2]-a[2],x=c[0]-a[0],y=c[1]-a[1],z=c[2]-a[2];
     const n=[v*z-w*y,w*x-u*z,u*y-v*x],len=Math.hypot(...n)||1;
-    for(const p of [a,b,c]){tri.set(p,k);tri.set(n.map(q=>q/len),k+3);tri.set(rgb,k+6);k+=9}
+    for(const index of [f[0],f[i-1],f[i]]){tri.set(points[index],k);tri.set(m.normals?.[index]||n.map(q=>q/len),k+3);tri.set(rgb,k+6);tri.set([m.metal??.06,m.rough??.4,m.glow||0],k+9);k+=12}
    }
  }
  let gl=canvas.getContext('webgl',{antialias:true,alpha:true,depth:true});
@@ -198,14 +198,14 @@ function preview(canvas,items,slider=$('zoom')){
    if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));
    gl.attachShader(pg,s);gl.deleteShader(s)
   }
-  shader(gl.VERTEX_SHADER,`attribute vec3 pos,norm,tint;uniform vec4 r;uniform vec2 size;varying mediump vec3 col;
+  shader(gl.VERTEX_SHADER,`attribute vec3 pos,norm,tint,surface;uniform vec4 r;uniform vec2 size;varying mediump vec3 col;
   vec3 turn(vec3 a){float v=dot(a.xy,r.yx);return vec3(a.x*r.x-a.y*r.y,a.z*r.z-v*r.w,v*r.z+a.z*r.w);}
-  void main(){vec3 q=turn(pos);gl_Position=vec4(q.xy*size,-q.z*.8,1.);col=tint*(.61+.45*abs(dot(turn(norm),vec3(.42,-.74,-.51))));}`);
+  void main(){vec3 q=turn(pos);gl_Position=vec4(q.xy*size,-q.z*.8,1.);vec3 N=turn(norm);float diffuse=abs(dot(N,vec3(-.45,.7,.55)));float rim=pow(max(0.,1.-abs(N.z)),3.);float spec=pow(abs(dot(N,vec3(-.23,.38,.89))),mix(78.,5.,surface.y));col=tint*(.43+.63*diffuse+.49*sqrt(surface.z))+mix(vec3(1.),tint,surface.x)*spec*(.2+.65*surface.x)+vec3(.16,.18,.22)*rim;}`);
   shader(gl.FRAGMENT_SHADER,'precision mediump float; varying mediump vec3 col; void main(){gl_FragColor=vec4(col,1.);}');
   gl.linkProgram(pg);if(!gl.getProgramParameter(pg,gl.LINK_STATUS))throw Error('Falha ao iniciar WebGL.');
   gl.useProgram(pg);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
   const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,tri,gl.STATIC_DRAW);
-  ['pos','norm','tint'].forEach((name,i)=>{const id=gl.getAttribLocation(pg,name);gl.enableVertexAttribArray(id);gl.vertexAttribPointer(id,3,gl.FLOAT,false,36,i*12)});
+  ['pos','norm','tint','surface'].forEach((name,i)=>{const id=gl.getAttribLocation(pg,name);gl.enableVertexAttribArray(id);gl.vertexAttribPointer(id,3,gl.FLOAT,false,48,i*12)});
   const rot=gl.getUniformLocation(pg,'r'),size=gl.getUniformLocation(pg,'size');
   render=(co,si,ct,st,z)=>{
     if(canvas.clientHeight&&canvas.clientWidth){
@@ -218,12 +218,12 @@ function preview(canvas,items,slider=$('zoom')){
   free=()=>{gl.deleteBuffer(buf);gl.deleteProgram(pg)}
  }else{
   const ctx=canvas.getContext('2d'),colors=[];if(canvas.style)canvas.style.objectFit='contain';
-  for(let i=0;i<tri.length;i+=27)colors.push('rgb('+[6,7,8].map(q=>Math.round(tri[i+q]*235)).join(',')+')');
+  for(let i=0;i<tri.length;i+=36)colors.push('rgb('+[6,7,8].map(q=>Math.round(tri[i+q]*235)).join(',')+')');
   render=(co,si,ct,st,z)=>{
     const faces=[],step=prev?Math.max(1,Math.ceil(count/1400)):1;
     for(let i=0;i<count;i+=step){
       const a=[0,i];
-      for(let j=i*27;j<i*27+27;j+=9){
+      for(let j=i*36;j<i*36+36;j+=12){
         let v=tri[j]*si+tri[j+1]*co;
         a.push(400+225*z*(tri[j]*co-tri[j+1]*si),225+225*z*(v*st-tri[j+2]*ct));a[0]+=v*ct+tri[j+2]*st
       }

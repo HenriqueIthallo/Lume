@@ -99,7 +99,13 @@ function settings(name=S.active){
  <div class="small">Chave guardada no Termux, fora da pasta da IA. ${custom?'Use apenas servidores de confiança.':''}</div>
  ${sand?`<div class="row">${btn('free','Flash grátis',p.model===S.models[0]?'primary':'secondary')}${btn('latest','1214 · pago',p.model===S.models[1]?'primary':'secondary')}</div>`:''}
  ${field('mid','ID do modelo',p.model,'text','list="catalog" placeholder="Digite ou consulte a lista"')}<datalist id="catalog">${opts(sand?S.models:[])}</datalist>
- <div id="bill" class="hint"></div><div class="row">${btn('load','Consultar modelos','secondary','list')}${btn('save','Salvar e usar','primary')}</div><div id="found"></div>
+ <button id="detectCaps" class="secondary">Detectar limites e esforço</button>
+ <div id="capInfo" class="hint"></div>
+ <label class="field">Esforço de raciocínio<select id="effort"></select></label>
+ <div class="small" id="effortHint"></div><button class="secondary" id="tryEffort">Testar esforço selecionado</button>
+ <label class="field">Detalhe da modelagem<select id="quality">${opt2({rascunho:'Rascunho',detalhado:'Detalhado',refinado:'Refinado · mais etapas'},p.quality||'detalhado')}</select></label>
+ ${tick('autoBlend','Gerar .blend ao concluir no estúdio se instalado',p.autoBlend!==false)}
+ <div id="bill"  class="hint"></div><div class="row">${btn('load','Consultar modelos','secondary','list')}${btn('save','Salvar e usar','primary')}</div><div id="found"></div>
  ${name===S.active&&p.ready?btn('probe','Medir latência do perfil salvo'):''}
  <details><summary>Ajustes avançados</summary>
  <label class="field">Autenticação<select id="auth">${opts(['Bearer','api-key','x-api-key','Nenhuma'],p.auth)}</select></label>
@@ -117,16 +123,47 @@ function settings(name=S.active){
  ${Object.hasOwn(S.profiles,name)?btn('remove','Remover perfil e chave','danger'):''}`,'settings');
  if($('probe'))$('probe').onclick=async()=>{if(confirm('Enviar um teste de até 512 tokens ao perfil salvo? Pode haver cobrança.')){const r=await call('probe');toast('Resposta em '+r.tempo+' s · primeiro token '+(r.primeiro??'–')+' s')}};
  $('provider').onchange=e=>settings(e.target.value);
+ let caps=null,route='';
+ const identity=()=>JSON.stringify([$('base').value,$('mid').value.trim(),$('auth').value]);
+ function levels(selected,declared=[]){
+   const values=declared.length?declared:['none','minimal','low','medium','high','xhigh','max'];
+   const labels={none:'Desligado',minimal:'Mínimo',low:'Baixo',medium:'Médio',high:'Alto',xhigh:'Muito alto',max:'Máximo'};
+   $('effort').innerHTML='<option value="">Padrão do provedor</option>'+[...new Set([...values,selected])].filter(Boolean).map(k=>'<option value="'+esc(k)+'">'+esc(labels[k]?labels[k]+' · '+k:k)+'</option>').join('');
+   $('effort').value=selected;
+   $('effortHint').textContent=declared.length?'Níveis declarados pela API.':'Opções manuais sem confirmação. O padrão omite reasoning_effort.';
+ }
  function bill(){
+   if(route!==identity()){
+     caps=null;$('capInfo').textContent='';levels(!route?p.effort||'':'');route=identity()
+   }
    const m=$('mid').value;
    $('bill').textContent=sand&&m===S.models[0]?'Rota grátis · 30 chamadas/min no Lume. Verifique a cota no catálogo.':sand&&m===S.models[1]?'Rota sem indicação de gratuidade. Confira o preço na SandBase.':'Verifique preço e disponibilidade no provedor.';
    if(sand){$('free').className=m===S.models[0]?'primary':'secondary';$('latest').className=m===S.models[1]?'primary':'secondary'}
  }
  bill();$('mid').oninput=bill;
  if(sand){$('free').onclick=()=>{$('mid').value=S.models[0];bill()};$('latest').onclick=()=>{$('mid').value=S.models[1];bill()}}
- const values=()=>({name:custom?$('prof').value:name,base:$('base').value,key:$('key').value,auth:$('auth').value,model:$('mid').value,limit:+$('limit').value,steps:+$('steps').value,rpm:+$('rpm').value,context:+$('context').value,budget:+$('budget').value,showReason:$('showReason').checked,reportUsage:$('reportUsage').checked,temp:$('temp').value,stream:$('stream').checked,legacy:$('legacy').checked,prompt:$('instructions').value});
+ $('base').oninput=$('auth').onchange=bill;
+ $('detectCaps').onclick=async e=>{
+   const b=e.currentTarget,id=identity();b.disabled=true;
+   try{
+     const data=await call('capabilities',values());if(!b.isConnected||identity()!==id)return;
+     caps=data;const fmt=x=>x?x.toLocaleString('pt-BR')+' tokens':'não informado';
+     $('capInfo').textContent='Contexto · '+fmt(data.context)+' | Saída máxima · '+fmt(data.output)+' | Esforços · '+(data.efforts.join(', ')||'não informados');
+     const cur=$('effort').value;
+     levels(data.efforts.length&&!data.efforts.includes(cur)?'':cur,data.efforts);
+     if(data.output&&+$('limit').value>data.output){$('limit').value=data.output;toast('Saída ajustada ao limite informado. Salve para aplicar.')}
+   }finally{b.disabled=false}
+ };
+ $('tryEffort').onclick=async e=>{
+    if(!$('effort').value)return toast('Selecione um nível manual.');
+    if(!confirm('Enviar “Responda OK” com até 32 tokens de saída? Pode haver cobrança.'))return;
+    const b=e.currentTarget,id=identity(),level=$('effort').value;b.disabled=true;
+    try{await call('effort_test',{...values(),confirm:true});if(b.isConnected&&id===identity()&&level===$('effort').value)$('effortHint').textContent='A API aceitou o pedido com '+level+'. Ela pode ignorar o parâmetro.'}finally{b.disabled=false}
+ };
+ const values=()=>({effort:$('effort').value,quality:$('quality').value,autoBlend:$('autoBlend').checked,name:custom?$('prof').value:name,base:$('base').value,key:$('key').value,auth:$('auth').value,model:$('mid').value,limit:+$('limit').value,steps:+$('steps').value,rpm:+$('rpm').value,context:+$('context').value,budget:+$('budget').value,showReason:$('showReason').checked,reportUsage:$('reportUsage').checked,temp:$('temp').value,stream:$('stream').checked,legacy:$('legacy').checked,prompt:$('instructions').value});
  $('save').onclick=async()=>{
    const d=values();
+   if(caps?.output&&d.limit>caps.output)return toast('Saída acima do máximo informado pela API.');
    if((!$('steps').value||!Number.isSafeInteger(d.steps)||d.steps<0))return toast('Use um inteiro ou 0 para modo contínuo.');
    if((d.steps===0||d.steps>100)&&d.steps!==p.steps&&!confirm('Essa tarefa poderá continuar por muito tempo. O uso de modelos pagos gera custos. Salvar?'))return;
    if(!d.key&&!p.ready&&d.auth!=='Nenhuma')return toast('Cole sua chave de API.');

@@ -56,7 +56,7 @@ def run_tool(job,name,a):
     path=a.get('arquivo','')
     job.gate()
     if path: pr.safer_file(path)
-    if name in ('ver_cena','modelar'):
+    if name in ('ver_cena','modelar','modificar_blender','base_fogo'):
         import atelier
         return atelier.tool(job,name,a)
     if name=='terminal':
@@ -305,6 +305,11 @@ class Job:
         try:
             if self.autonomous: self.event('Checkpoint inicial',pr.checkpoint())
             self.loop()
+            if self.role=='Blender' and getattr(self,'changed_scene',False) and self.p.get('autoBlend',True) and scene.executable():
+                import atelier
+                try:atelier.finish(self)
+                except Stopped:raise
+                except Exception as exc:self.event('Blender · exportação incompleta',explain(exc),'warn')
         except Exception as e:
             self.t['error']='Interrompido por você.' if self.cancel.is_set() else explain(e)
             if self.partial: self.t['answer']=self.partial
@@ -328,6 +333,13 @@ class Job:
             msgs[0]['content']+='\nPara continuar um modelo do estúdio use ver_cena e modelar. Uma cena vazia é normal. Crie a primeira peça do pedido anterior quando o usuário pedir para continuar.'
         if 'modelar' in self.names and self.role=='Blender':
             msgs[0]['content']=PROMPT+' Você modela no Blender. Use ver_cena primeiro e modelar para realizar o pedido. Se a cena estiver vazia e o pedido já estiver no histórico, comece a modelar agora. Não confunda cena vazia com ausência de pedido. Trabalhe por etapas visuais curtas, gravando partes prontas. Ajuste objetos pelo nome, preserve o restante. Posição pos, tamanho size e rotação rot em XYZ. Cores #RRGGBB. Nome único por peça. Cena Estudio.json. Não peça confirmação extra. Resuma em uma frase.'
+        if 'modelar' in self.names:
+            quality=p.get('quality','detalhado')
+            msgs[0]['content']+='\nQualidade 3D: '+quality+'. Priorize silhueta e proporção. Fogo, cabos, dedos e formas orgânicas precisam de curve com raios variáveis e trajetórias curvas, evite cones repetidos. Para uma bola de fogo nova use base_fogo e personalize. Para fogo faça línguas assimétricas ascendentes em camadas, núcleo amarelo emissivo, arcos e fragmentos. Materiais metal e rough, glow para emissão. Limites: 160 objetos, 26000 faces totais. Use 8–16 segmentos nas curvas, 24–32 nas formas principais.'
+            if quality!='rascunho':msgs[0]['content']+=' Faça volumes principais, depois detalhes funcionais e acabamento. Verifique contato entre partes, escala, contrastes e refine as falhas antes de encerrar.'
+            if quality=='refinado':msgs[0]['content']+=' Trabalhe em passes separados. Confira a cena após os detalhes, corrija e finalize. Use malhas próprias e perfis complexos onde apropriado.'
+            if 'modificar_blender' in self.names:msgs[0]['content']+=' Use modificar_blender para chanfros, subdivisão e deformações úteis em lote. Não alegue execução sem retorno.'
+            else:msgs[0]['content']+=' Blender nativo ausente. Modele com curvas e malhas locais.'
         previous=[]
         size=0
         for t in reversed(v.history(self.chat,20)):

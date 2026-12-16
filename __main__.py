@@ -72,6 +72,10 @@ def api(op,x):
     if op=='forget':check(not hub.current(chat),'Conversa em andamento.')
     if op=='turns': return v.history(chat,300,ids=True)
     if op=='search_chats':return v.search_chats(x.get('query'))
+    if op=='capabilities':return g.capabilities(g.profile(x))
+    if op=='effort_test':
+        check(x.get('confirm') is True)
+        return g.effort_test(g.profile(x))
     if op=='models': return g.models(g.profile(x))
     if op=='files':
         return dict(files=v.files(),edits=v.sql('SELECT path,stamp,after FROM edits WHERE project=? ORDER BY rowid DESC',pr.current()))
@@ -154,7 +158,7 @@ class Handler(BaseHTTPRequestHandler):
                 scope=self.headers.get('X-Lume-Project')
                 if scope and op not in ('status','quota'):
                     check(scope==base64.b64encode(pr.current().encode()).decode(),'Projeto alterado em outra aba. Recarregue.')
-                if op in ('generate','headless','models','repo','mesh','inspect3d','cloud','makegame','validate_game','rehearse','probe'):
+                if op in ('generate','headless','models','capabilities','effort_test','repo','mesh','inspect3d','cloud','makegame','validate_game','rehearse','probe'):
                     scopefd=os.dup(v.rootfd())
                     scopeproject=pr.current()
                 else:
@@ -272,10 +276,14 @@ def main():
         elif cmd=='limite':
             meter=rate.meter(g.config())
             print(f"Perfil · {meter['used']}/{meter['cap']} nos últimos 60 s · próxima chamada em {meter['wait']} s")
+        elif cmd=='capacidades':print(v.js(g.capabilities(g.config())))
+        elif cmd=='esforco' and len(sys.argv)==3:
+            g.profile({**g.config(),'effort':'' if sys.argv[2]=='auto' else sys.argv[2]},True)
+            print('Esforço salvo.')
         elif cmd=='modelos':
             for m in g.models(g.config()): print(agent.safe(m))
         elif cmd=='modelo' and len(sys.argv)==3:
-            g.profile({**g.config(),'model':sys.argv[2]},True)
+            g.profile({**g.config(),'model':sys.argv[2],'effort':''},True)
             print('Modelo atualizado.')
         elif cmd=='teste':
             import checks

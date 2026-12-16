@@ -19,6 +19,13 @@ def apply(parts):
         target.objects.link(ob)
         mat=bpy.data.materials.new(p['color'])
         mat.diffuse_color=tuple((int(p['color'][i:i+2],16)/255)**2.2 for i in (1,3,5))+(1.,)
+        mat.metallic=p.get('metal',.06);mat.roughness=p.get('rough',.4)
+        mat.use_nodes=True
+        shader=mat.node_tree.nodes.get('Principled BSDF')
+        for key,value in [('Base Color',mat.diffuse_color),('Metallic',mat.metallic),('Roughness',mat.roughness),('Emission Color',mat.diffuse_color),('Emission Strength',p.get('glow',0))]:
+            shader.inputs[key].default_value=value
+        if p.get('smooth'):
+            for poly in mesh.polygons:poly.use_smooth=True
         mesh.materials.append(mat)
     bpy.context.scene.collection.children.link(target)
     if current and current.name in bpy.data.collections:

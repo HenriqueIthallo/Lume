@@ -115,7 +115,83 @@ def parse(raw,path):
         color='#'+''.join('%02x'%round(max(0,min(1,q))**(1/2.2)*255) for q in col[:3])
         check(re.fullmatch('#[a-f0-9]{6}',color))
         item=dict(name=str(i),points=pts,faces=faces,color=color)
-        mesh(item);result.append(item)
+        mat=doc['materials'][p['material']]
+        item.update(metal=mat['pbrMetallicRoughness'].get('metallicFactor',0),rough=mat['pbrMetallicRoughness'].get('roughnessFactor',.4),glow=max(mat.get('emissiveFactor',[0])))
+        mesh(item)
+        if 'NORMAL' in p['attributes']:item['normals']=normals(item)
+        result.append(item)
     check(result)
     return result
 
+
+def cross(a,b):
+    return [a[i-2]*b[i-1]-a[i-1]*b[i-2] for i in range(3)]
+def unit(a):
+    n=math.hypot(*a)
+    return [x/n for x in a] if n>1e-10 else [0,0,1]
+def normals(m):
+    points=m['points']
+    sums={}
+    for f in m['faces']:
+        a=points[f[0]]
+        for i in range(2,len(f)):
+            b,c=points[f[i-1]],points[f[i]]
+            v=cross([x-y for x,y in zip(b,a)],[x-y for x,y in zip(c,a)])
+            for p in (a,b,c):
+                row=sums.setdefault(tuple(p),[0,0,0])
+                for j in range(3):row[j]+=v[j]
+    return [[round(q,6) for q in unit(sums.get(tuple(p),[0,0,1]))] for p in points]
+def tube(path,n):
+    rows=[];pts=[];faces=[]
+    for i in range(len(path)-1):
+        a,b,c,d=[path[max(0,min(len(path)-1,k))] for k in range(i-1,i+3)]
+        for k in range(5):
+            t=k/5
+            row=[.5*(2*y+(-x+z)*t+(2*x-5*y+4*z-w)*t*t+(-x+3*y-3*z+w)*t**3) for x,y,z,w in zip(a,b,c,d)]
+            row[3]=b[3]*(1-t)+c[3]*t
+            rows.append(row)
+    rows.append(path[-1])
+    axis=None
+    for j,p in enumerate(rows):
+        direction=unit([x-y for x,y in zip(rows[min(j+1,len(rows)-1)][:3],rows[max(0,j-1)][:3])])
+        if axis is None or abs(sum(a*b for a,b in zip(axis,direction)))>.995:
+            axis=[0,0,1] if abs(direction[2])<.9 else [1,0,0]
+        side=unit(cross(direction,axis));axis=unit(cross(side,direction))
+        for i in range(n):
+            t=2*pi*i/n
+            pts.append([p[k]+p[3]*(cos(t)*axis[k]+sin(t)*side[k]) for k in range(3)])
+            if j:
+                a=(j-1)*n+i;b=(j-1)*n+(i+1)%n
+                faces.append([a,b,b+n,a+n])
+    for ring,reverse in [(0,True),(len(rows)-1,False)]:
+        idx=len(pts);pts.append(rows[ring][:3])
+        for i in range(n):
+            f=[idx,ring*n+i,ring*n+(i+1)%n]
+            faces.append(f[::-1] if reverse else f)
+    return pts,faces
+
+def ember():
+    """Editable study in layered, swept flame silhouettes."""
+    rng=random.Random(497)
+    parts=[dict(name='Núcleo',type='sphere',size=[1.58,1.56,1.75],color='#FFB124',glow=2,segments=32)]
+    def strand(name,path,tint,glow):
+        parts.append(dict(type='curve',name=name,path=[[round(v,5) for v in p] for p in path],color=tint,segments=10,glow=glow))
+    for i in range(18):
+        a=i*2*pi/18
+        h=rng.uniform(1.35,2.65)*(1 if i%2 else .75)
+        w=rng.uniform(.14,.24)
+        r=rng.uniform(.72,.93)
+        offset=rng.uniform(-.28,.24)
+        points=[]
+        for s,d,z,b in [(-.7,.38,-.66,.48),(-.27,.84,-.38,.94),(0,1,.13,1),(.22,.92,.36*h,.72),(.48,.73,.56*h,.38),(.72,.83,.78*h,.22),(.94,.53,h,.018)]:
+            points.append([r*d*cos(a+s)+offset*max(0,z),r*d*sin(a+s),z,w*b])
+        strand('Língua '+str(i),points,['#FA3712','#FF7410','#FFB711'][i%3],.48 if i%3==0 else 1.1)
+        if i%2==0:
+            strand('Veio '+str(i),[[x*1.16,y*1.16,z,b*.32] for x,y,z,b in points],'#FFE477',2)
+    for i in range(4):
+        a=i*pi/2
+        strand('Arco '+str(i),[[1.24*cos(a+t*2.9),1.24*sin(a+t*2.9),-.81+t*1.37,.005+.036*sin(t*pi)] for t in [k/10 for k in range(11)]],'#FF9214',1.45)
+    for i in range(25):
+        a=rng.random()*pi*2;r=rng.uniform(1.16,1.58);w=rng.uniform(.022,.072)
+        parts.append(dict(name='Faísca '+str(i),type='sphere',segments=8,pos=[r*cos(a),r*sin(a),rng.uniform(-.66,2.35)],size=[w,w,w*rng.uniform(1.3,3.8)],color='#FFD342',glow=2))
+    return dict(objects=parts)

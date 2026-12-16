@@ -1,4 +1,18 @@
-# Lume 3.1.1 para Termux
+# Lume 3.2.0 para Termux
+
+![Bola de fogo renderizada no Blender](Fogo.png)
+
+## Modelagem e esforço na 3.2.0
+
+Abra o seletor de modelo e escolha **Detectar limites e esforço**. A consulta usa /models na rota selecionada, procura o ID exato e mostra o contexto e a saída em tokens quando declarados. O histórico local continua em caracteres. Se a saída configurada ultrapassar o máximo detectado, revise a redução no formulário e salve. O Lume não aumenta o limite sozinho.
+
+**Padrão do provedor** omite reasoning_effort. Se a API não listar níveis, use a seleção manual com cuidado. Testar esforço envia uma mensagem curta de até 32 tokens de saída, sem histórico ou ferramentas, após confirmação. Pode gerar cobrança. Sucesso indica que o pedido passou pela API, que ainda pode ignorar o campo. No terminal use `lume capacidades`, `lume esforco high` ou `lume esforco auto`.
+
+Detalhe da modelagem controla as instruções e o teto de etapas por pedido no estúdio. Rascunho usa até 6, Detalhado até 20 e Refinado até 40. O limite de chamadas escolhido e o orçamento continuam valendo. O modelo pode terminar antes.
+
+Em uma sessão nova, abra **Blender → Objetos → Exemplo · Bola de fogo**. O exemplo local editável tem 57 peças e 12.032 faces. As curvas usam pontos [x,y,z,raio]. A prévia local usa WebGL quando disponível. Materiais aceitam metal, rough e glow. A imagem no navegador pode diferir do render do Blender.
+
+Com `lume install blender`, o agente do estúdio pode aplicar chanfro, subdivisão, suavização, torção, curvatura, afunilamento, espessura e redução de polígonos em lotes. A ferramenta modificar_blender executa o Blender em segundo plano e devolve a geometria calculada. Os modificadores ficam incorporados à malha. Em tarefas do estúdio que alteram a cena, o Lume tenta anexar o .blend final automaticamente. Desative essa opção no perfil para economizar tempo e armazenamento. O motor pode exigir muita RAM. O agente usa operações validadas, sem scripts Python livres.
 
 ## Retomada na 3.1.1
 
