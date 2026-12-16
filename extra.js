@@ -200,7 +200,7 @@ function preview(canvas,items){
   for(const {poly,c} of faces){ctx.fillStyle=c;ctx.strokeStyle=c;ctx.lineWidth=.8;ctx.beginPath();for(let i=0;i<poly.length;i++)ctx.lineTo(poly[i][0],poly[i][1]);ctx.closePath();ctx.fill();ctx.stroke()}
  }
  canvas.onpointerdown=e=>{prev=e;canvas.setPointerCapture(e.pointerId)};
- canvas.onpointermove=e=>{if(!prev)return;yaw+=(e.clientX-prev.clientX)*.013;pitch=Math.max(-1.5,Math.min(1.5,pitch+(e.clientY-prev.clientY)*.014));prev=e;draw()};
+ canvas.onpointermove=e=>{if(!prev)return;yaw-=(e.clientX-prev.clientX)*.013;pitch=Math.max(-1.5,Math.min(1.5,pitch+(e.clientY-prev.clientY)*.014));prev=e;draw()};
  canvas.onpointerup=canvas.onpointercancel=()=>prev=null;
  $('zoom').oninput=e=>{zoom=+e.target.value;draw()};
  draw()

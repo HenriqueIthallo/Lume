@@ -1,4 +1,4 @@
-# Lume 3.0.4 para Termux
+# Lume 3.0.5 para Termux
 
 Servidor de chat no aparelho com agentes, arquivos e ferramentas de criação. A inferência usa o provedor escolhido.
 

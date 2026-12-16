@@ -1,4 +1,4 @@
-# Lume 3.0.4 para Termux
+# Lume 3.0.5 para Termux
 
 Agentes paralelos, chat com streaming, criação de jogos Roblox e modelos 3D no navegador do celular.
 
