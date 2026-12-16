@@ -1,18 +1,38 @@
-name: Validação Android
+name: Lume Android
 on:
   push:
     branches: [android-lume]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  check:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: |
-          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
-          python3 -m zipfile -t Lume-3.zip
-          java -version
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Build and check ABI
+        run: |
+          python -m zipfile -t Lume-3.zip
+          gradle --no-daemon -p android assembleRelease
+          cp android/app/build/outputs/apk/release/*-unsigned.apk unsigned.apk
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 unsigned.apk
+          python android/package.py unsigned.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lume-arm64
+          path: unsigned.apk
+          if-no-files-found: error
+          retention-days: 14

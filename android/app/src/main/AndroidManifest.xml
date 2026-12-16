@@ -1,0 +1,15 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+ <uses-permission android:name="android.permission.INTERNET"/>
+ <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+ <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+ <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
+ <application android:icon="@drawable/lume" android:label="Lume" android:theme="@style/Lume" android:networkSecurityConfig="@xml/network" android:allowBackup="false" android:usesCleartextTraffic="false">
+  <activity android:name=".Main" android:exported="true" android:launchMode="singleTop" android:windowSoftInputMode="adjustResize">
+    <intent-filter>
+     <action android:name="android.intent.action.MAIN"/>
+     <category android:name="android.intent.category.LAUNCHER"/>
+    </intent-filter>
+  </activity>
+  <service android:name=".Core" android:exported="false" android:foregroundServiceType="dataSync" android:stopWithTask="false"/>
+ </application>
+</manifest>
