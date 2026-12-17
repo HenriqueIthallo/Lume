@@ -1,4 +1,4 @@
-name: OpenCode ARM64
+name: OpenCode · teste x86_64
 on:
   push:
     branches: [lume-lab]
@@ -23,14 +23,14 @@ jobs:
       - name: Compile the native OpenCode engine
         run: |
           cd packages/opencode
-          bun run script/build.ts --target=linux-arm64-android --skip-embed-web-ui
-          cp dist/opencode-linux-arm64-android/bin/opencode ../../libopencode.so
+          bun run script/build.ts --target=linux-x64-android --skip-embed-web-ui
+          cp dist/opencode-linux-x64-android/bin/opencode ../../libopencode.so
           cd ../..
-          file libopencode.so | grep 'ARM aarch64'
+          file libopencode.so | grep 'x86-64'
           sha256sum libopencode.so
       - uses: actions/upload-artifact@v4
         with:
-          name: engine
+          name: emulator-engine
           path: libopencode.so
           if-no-files-found: error
           retention-days: 30
