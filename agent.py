@@ -344,6 +344,7 @@ class Job:
         previous=[]
         size=0
         for t in reversed(v.history(self.chat,20)):
+            if t.get('mode') in ('oc','restricted'):continue
             interrupted=bool(t.get('error'))
             if not t['answer'] and not interrupted:continue
             if t.get('error')=='Interrompido por você.':continue

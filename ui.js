@@ -89,7 +89,7 @@ function sync(s){
  meter(s.quota);
  S=s;$('workspace').textContent=S.project;$('modelname').textContent=friendly(active().model);
  $('connect').hidden=active().ready;$('connect').querySelector('span').textContent='Conectar à '+S.active;
- $('model').title=S.active+' · '+active().model
+ $('model').title=S.active+' · '+active().model;reflectEngine()
 }
 function settings(name=S.active){
  const p=S.profiles[name]||{name,base:S.presets[name]||'',model:'',limit:8192,steps:10,stream:true,auth:'Bearer'};
@@ -201,7 +201,7 @@ function settings(name=S.active){
  };
  if($('remove'))$('remove').onclick=async()=>{if(confirm('Remover as configurações e a chave salvas para '+name+'?')){sync(await call('remove',{name}));settings()}}
 }
-$('model').onclick=$('connect').onclick=()=>settings();
+$('model').onclick=$('connect').onclick=()=>$('mode').value==='oc'?ocPanel():settings();
 function security(){
  openPanel('Limites da sandbox',`<h3>Uma pasta para os projetos</h3><p>O agente usa apenas arquivos em <code>~/Lume</code>. Só o projeto ativo fica disponível em cada conversa. Links e arquivos ocultos ficam de fora.</p>
  <h3>Você escolhe o acesso</h3><p><b>Conversa</b> não lê arquivos por conta própria. <b>Leitura</b> permite buscar, ler e validar JSON. <b>Agente</b> também propõe edições. Nos modos Autônomo e Equipe, textos e recursos gerados podem ser gravados sem nova pergunta após o checkpoint inicial. Ações externas ainda exigem aprovação.</p>
@@ -210,10 +210,10 @@ function security(){
 }
 $('security').onclick=security;
 function menu(){
- openPanel('Lume '+S.version,`<input id="search" type="search" aria-label="Buscar no projeto" maxlength="100" placeholder="Buscar título ou mensagem…" autocomplete="off"><div id="matches"></div>${tick2('followChat','Rolagem automática',follow)}${S.mobile?nav('updateApp','retry','Verificar atualizações')+nav('offApp','moon','Encerrar serviço do Lume'):''}${nav('routine','spark','Brasa · rotinas e avisos')}${nav('boardMenu','pulse','Tarefas e sessões')}${nav('teamMenu','spark','Equipe e notificações')}${nav('skillsMenu','list','Biblioteca de habilidades')}${nav('projects','folder','Projetos e permissões')}${nav('games','roblox','Roblox e repositórios')}${nav('art','box','Blender e GLB')}${nav('snaps','retry','Checkpoints')}${nav('newchat','compose','Nova conversa')}${nav('explore','folder','Arquivos do projeto')}${nav('providers','key','Provedores e modelos')}${nav('log','pulse','Atividade e uso')}${nav('dark','moon','Alternar tema')}${nav('limits','shield','Como funciona a sandbox')}<hr>
+ openPanel('Lume '+S.version,`<input id="search" type="search" aria-label="Buscar no projeto" maxlength="100" placeholder="Buscar título ou mensagem…" autocomplete="off"><div id="matches"></div>${tick2('followChat','Rolagem automática',follow)}${S.mobile?nav('updateApp','retry','Verificar atualizações')+nav('offApp','moon','Encerrar serviço do Lume'):''}${nav('openEngine','code','OpenCode · motor local')}${nav('routine','spark','Brasa · rotinas e avisos')}${nav('boardMenu','pulse','Tarefas e sessões')}${nav('teamMenu','spark','Equipe e notificações')}${nav('skillsMenu','list','Biblioteca de habilidades')}${nav('projects','folder','Projetos e permissões')}${nav('games','roblox','Roblox e repositórios')}${nav('art','box','Blender e GLB')}${nav('snaps','retry','Checkpoints')}${nav('newchat','compose','Nova conversa')}${nav('explore','folder','Arquivos do projeto')}${nav('providers','key','Provedores e modelos')}${nav('log','pulse','Atividade e uso')}${nav('dark','moon','Alternar tema')}${nav('limits','shield','Como funciona a sandbox')}<hr>
  <h3>Conversas</h3><div id="history"></div>`,'menu');
  $('followChat').onchange=async e=>{const val=e.target.checked;await call('follow',{value:val});follow=val;bottom()};
- $('routine').onclick=brasaPanel;
+ $('openEngine').onclick=ocPanel; $('routine').onclick=brasaPanel;
  if(S.mobile)$('updateApp').onclick=()=>window.LumeAndroid.checkVersion(secret);
  if(S.mobile)$('offApp').onclick=()=>{if(confirm('Encerrar o Lume e interromper tarefas em andamento?'))window.LumeAndroid.closeSession(secret)};
  $('boardMenu').onclick=board;$('teamMenu').onclick=teamPanel;$('skillsMenu').onclick=skillsPanel;
@@ -433,7 +433,10 @@ async function submit(){
  if(busy&&studioOn&&current?.t?.role!=='Blender')return toast('A tarefa atual é do chat comum. Aguarde ou feche o editor para orientá-la.');
  if(updating)return;
  if(composeProject!==S.project)return toast('Reabra a conversa no projeto atual.');
- if(!active().ready&&!busy)return settings();
+ const isOc=$('mode').value==='oc';
+ if(isOc&&(!S.oc?.model||!S.oc?.installed))return ocPanel();
+ if(!isOc&&!active().ready&&!busy)return settings();
+ if((isOc||$('mode').value==='restricted')&&(studioOn||images.length||$('web').getAttribute('aria-pressed')==='true'))return toast('Feche o estúdio, remova imagens e desligue Web. Este modo é de texto.');
  const prompt=$('prompt').value.trim();if(!prompt)return $('prompt').focus();
  const mode=$('mode').value;
  if(!busy&&!studioOn&&(mode==='dev'||(mode==='auto'&&!S.isolated))){
@@ -470,8 +473,19 @@ $('send').onclick=submit;
 function resize(){let p=$('prompt');p.style.height='auto';p.style.height=(p.scrollHeight+2)+'px'}
 $('prompt').oninput=resize;
 $('prompt').onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!busy){e.preventDefault();submit()}};
-function modeSize(){$('mode').style.width=({work:51,dev:52,auto:75,read:50,chat:67})[$('mode').value]+'px'}
-$('mode').onchange=()=>{modeSize();toast(({dev:'O coordenador pode criar agentes paralelos.',auto:'Edições locais automáticas com checkpoint.',work:'A IA pode propor alterações para você aprovar.',read:'A IA pode ler os textos do projeto.',chat:'Sem ferramentas de arquivos.'})[$('mode').value])};
+function reflectEngine(){
+ const mode=$('mode').value,oc=mode==='oc',limited=oc||mode==='restricted';
+ $('ocMenu').classList.toggle('selected',oc);
+ $('web').hidden=limited;$('plus').hidden=limited;
+ if(limited)$('web').setAttribute('aria-pressed','false');
+ if(S){
+ $('modelname').textContent=oc?(S.oc?.model||'Configurar OpenCode'):friendly(active().model);
+ $('model').title=oc?'OpenCode':S.active;
+ $('connect').hidden=oc||active().ready;
+ }
+}
+function modeSize(){reflectEngine();$('mode').style.width=({oc:94,restricted:76,work:51,dev:52,auto:75,read:50,chat:67})[$('mode').value]+'px'}
+$('mode').onchange=()=>{modeSize();if($('mode').value==='oc')return ocPanel();toast(({restricted:'Apenas esta mensagem, sem arquivos, histórico ou ferramentas.',dev:'O coordenador pode criar agentes paralelos.',auto:'Edições locais automáticas com checkpoint.',work:'A IA pode propor alterações para você aprovar.',read:'A IA pode ler os textos do projeto.',chat:'Sem ferramentas de arquivos.'})[$('mode').value])};
 function web(v){$('web').setAttribute('aria-pressed',String(v));toast(v?'Cada URL pede sua autorização.':'Consultas a páginas desativadas.')}
 $('web').onclick=()=>web($('web').getAttribute('aria-pressed')!=='true');
 document.querySelectorAll('#ideas button').forEach((b,i)=>b.onclick=()=>{if(i===3)web(true);const edit=S.isolated?'auto':'work';$('mode').value=[edit,'read',edit,'chat'][i];modeSize();$('prompt').value=b.dataset.p;resize();$('prompt').focus()});

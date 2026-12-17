@@ -200,6 +200,7 @@ function studioClose(){
  $('prompt').placeholder=busy?'Oriente o agente enquanto trabalha…':'Peça algo ao Lume…'
 }
 async function studioOpen(){
+ if(['oc','restricted'].includes($('mode').value))return toast('Selecione o modo Agente para abrir o estúdio.');
  if(studioOn)return;
  studioOn=true;document.body.classList.add('inStudio');
  $('atelier').hidden=false;$('studioToggle').setAttribute('aria-pressed','true');
@@ -369,3 +370,37 @@ async function brasaPanel(){
  return act('save',{mode,minutes:+$('interval4').value,prompt:$('guide4').value,confirm:mode==='ai',profile:d.profile})}
 }
 $('brasa').onclick=brasaPanel;
+
+async function ocPanel(){
+ const oc=await call('oc');
+ openPanel('OpenCode',`<div class="ocCard"><strong>${oc.installed?'Motor local disponível':'Motor não encontrado'}</strong>
+ <p>${S.mobile?'O APK ARM64 inclui o porte comunitário para Android.':'A CLI procura o OpenCode no diretório bin do ambiente.'} O modelo escolhido pode usar internet e cobrar por uso.</p></div>
+ <label class="field">Modelo · provedor/ID<input id="ocId" autocomplete="off" placeholder="opencode/…" value="${esc(oc.model)}" maxlength="210"></label>
+ <button class="secondary" id="ocScan">Consultar catálogo</button>
+ <label class="field" hidden id="ocCatalog">Modelos disponíveis no catálogo<select id="ocList"></select></label>
+ <p class="hint" id="ocState">A presença no catálogo não confirma acesso ou gratuidade.</p>
+ <label class="field">Chave OpenCode Zen · opcional<input type="password" id="ocKey" autocomplete="off" placeholder="${oc.hasKey?'Já salva · em branco mantém':'Somente para opencode/'}"></label>
+ ${tick2('ocClear','Remover a chave salva',false)}
+ <div class="row">${btn('ocLeave','Usar Lume')}${btn('ocUse','Usar OpenCode','primary')}</div>
+ <p class="hint">Só o texto e até seis turnos deste motor e modelo acompanham o pedido. Sem montagem da pasta, shell ou ações de edição. A chave Zen fica neste app e é compartilhada pelos projetos.</p>
+ <details><summary>Créditos e funcionamento</summary><p>Interface Lume Lab. Motor OpenCode · Copyright (c) 2025 opencode, licença MIT. Porte Android por hi77x/opencode-android. O executável roda com o mesmo usuário do aplicativo em diretório temporário. As permissões de ferramentas dependem do motor. Não há isolamento de sistema entre os processos.</p><pre id="ocLegal"></pre></details>`);
+ $('ocLegal').textContent=await call('ocLicense');
+ $('ocScan').onclick=async e=>{
+  const b=e.currentTarget;b.disabled=true;$('ocState').textContent='Consultando o motor…';
+  try{
+    const r=await call('oc',{action:'models'});if(!b.isConnected)return;
+    $('ocList').innerHTML='<option value="">Escolha um modelo</option>'+r.models.map(m=>'<option>'+esc(m)+'</option>').join('');
+    $('ocCatalog').hidden=false;$('ocState').textContent=r.models.length+' modelos no catálogo. Confira preço e acesso.';
+  }catch(err){if(b.isConnected)$('ocState').textContent=err.message}
+  finally{b.disabled=false}
+ };
+ $('ocList').onchange=e=>{if(e.target.value)$('ocId').value=e.target.value};
+ $('ocLeave').onclick=()=>{$('mode').value='work';modeSize();sheet.close()};
+ $('ocUse').disabled=!oc.installed;
+ $('ocUse').onclick=async()=>{
+   S.oc=await call('oc',{action:'save',model:$('ocId').value,key:$('ocKey').value,clear:$('ocClear').checked});
+   $('ocKey').value='';if(studioOn)studioClose();
+   $('mode').value='oc';modeSize();sheet.close();toast('OpenCode · '+S.oc.model);
+ }
+}
+$('ocMenu').onclick=ocPanel;

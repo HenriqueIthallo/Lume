@@ -94,7 +94,7 @@ public final class Main extends Activity {
         new Thread(()->{
             java.net.HttpURLConnection c=null;
             try{
-                String api="https://api.github.com/repos/"+project+"/releases/latest";
+                String api="https://api.github.com/repos/"+project+"/releases/tags/lab-latest";
                 c=(java.net.HttpURLConnection)new java.net.URL(api).openConnection();
                 c.setConnectTimeout(9000);c.setReadTimeout(9000);c.setInstanceFollowRedirects(false);
                 c.setRequestProperty("User-Agent","Lume-Android");
@@ -108,11 +108,11 @@ public final class Main extends Activity {
                     }
                 }
                 org.json.JSONObject release=new org.json.JSONObject(data.toString());
-                String tag=release.getString("tag_name");
+                String tag=release.getString("name").replace("Lume Lab ","v");
                 if(!tag.matches("v[0-9]{1,3}[.][0-9]{1,3}[.][0-9]{1,3}"))throw new IOException();
                 String[] digits=tag.substring(1).split("[.]");
                 int code=Integer.parseInt(digits[0])*1000000+Integer.parseInt(digits[1])*1000+Integer.parseInt(digits[2]);
-                String link="https://github.com/"+project+"/releases/download/"+tag+"/Lume.apk";
+                String link="https://github.com/"+project+"/releases/download/lab-latest/Lume-Lab.apk";
                 org.json.JSONArray assets=release.getJSONArray("assets");
                 boolean found=false;
                 for(int i=0;i<assets.length();i++)

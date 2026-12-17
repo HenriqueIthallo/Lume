@@ -3,8 +3,8 @@ import os, stat, re, secrets, sqlite3, json, threading, time, contextlib, io, zi
 from pathlib import Path
 
 HOME = Path.home()
-PRIVATE = HOME/'.lume'
-WORK = HOME/'Lume'
+PRIVATE = HOME/'.lume-lab'
+WORK = HOME/'LumeLab'
 LIMIT = 24*1024*1024
 QUOTA = 128*1024*1024
 LOCK = threading.RLock()

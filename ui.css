@@ -190,3 +190,8 @@ code{background:var(--soft);padding:2px 4px;border-radius:4px}
 #activity{display:none}
 @media(max-width:520px){#dock #savepoint{display:none}#dock button{padding:7px 9px;font-size:13px}#model{min-width:0;flex:1}#brasa{font-size:13px;padding:7px 10px}header{gap:5px}#studioToggle{max-width:110px}#workspace{max-width:19vw}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+#queuebar #ocMenu{font-size:12px;font-weight:650;flex-shrink:0;border:1px solid var(--line);padding:5px 9px;border-radius:16px;background:var(--paper)}
+#queuebar #ocMenu.selected,.ocCard{color:var(--accent);background:var(--pale)}
+.ocCard{border-radius:17px;padding:14px 17px}.ocCard p{margin:5px 0 0;font-size:14px}
+#ocLegal{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
+#ocCatalog[hidden],#web[hidden],#plus[hidden]{display:none}

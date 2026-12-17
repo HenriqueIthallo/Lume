@@ -3,7 +3,7 @@ import os,sys,json,base64,re,hashlib,tempfile,subprocess,shutil,ssl,zipfile,io
 from pathlib import Path
 import vault as v, gateway as g
 from vault import check,Notice
-VERSION='4.2.0'
+VERSION='5.0.0'
 def exe(name):
     for d in [Path(sys.prefix)/'bin',Path('/data/data/com.termux/files/usr/bin'),Path('/usr/bin'),Path('/usr/local/bin')]:
         if (d/name).is_file(): return str(d/name)
@@ -135,7 +135,7 @@ def track(name):
             print('Canal de exemplo arquivado. Chaves preservadas.')
         else:print('O canal assinado existente mantém prioridade.')
     print('Origem de versões públicas registrada:',name)
-UPDATE_PUB='-----BEGIN PUBLIC KEY-----\n' + 'MCowBQYDK2VwAyEATvSgpp3ugEJjcwQe' + 'k59dEdUEEA190BD3PKC8ORepG5s=' + '\n-----END PUBLIC KEY-----\n'
+UPDATE_PUB='-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAjMuwD2YMJF9EPj9C7dc8cMUDXWqSeck7Qv+frtDd4gA=\n-----END PUBLIC KEY-----\n'
 def verify_update(raw,ver,signature):
     check(len(signature)==64,'Assinatura de atualização inválida.')
     with tempfile.TemporaryDirectory(dir=v.PRIVATE) as tmp:
@@ -148,14 +148,14 @@ def verify_update(raw,ver,signature):
 def pinned(args):
     check(args in ([],['check']) or len(args)==2 and args[0]=='sha256','Use lume update [check] ou lume update sha256 HASH.')
     origin=repo(json.loads((v.PRIVATE/'source.json').read_bytes())['repo'])
-    root='https://raw.githubusercontent.com/'+origin+'/main/'
+    root='https://raw.githubusercontent.com/'+origin+'/lume-lab/'
     ver=fetch(root+'VERSION',64).decode('ascii').strip()
     if semver(ver)<=semver(VERSION):
         print('Lume',VERSION,'está atualizado.')
         return
     print('Atualização disponível:',ver,'·',origin)
     if args==['check']:return
-    raw=fetch(root+'Lume-3.zip',12*1024*1024)
+    raw=fetch('https://github.com/'+origin+'/releases/download/lab-latest/Lume-Lab.zip',12*1024*1024)
     if args:
         check(re.fullmatch('[a-fA-F0-9]{64}',args[1]) and v.digest(raw)==args[1].lower() and package_info(raw)==ver,'Hash ou versão divergente. Aplicativo atual preservado.')
     else:
@@ -178,7 +178,7 @@ def update_status():
         try:
             check(backup.stat().st_size<=12*1024*1024)
             ver=package_info(backup.read_bytes())
-            print('Cópia local ·',ver,'·','lume update rollback' if semver(ver)[0] in (2,3,4) else 'incompatível')
+            print('Cópia local ·',ver,'·','lume update rollback' if semver(ver)[0] in (5,) else 'incompatível')
         except (OSError,ValueError,Notice,zipfile.BadZipFile,RuntimeError):
             print('Cópia local inválida.')
     else: print('Nenhuma cópia para reversão.')
@@ -194,7 +194,7 @@ def update(args):
         backup=paths()[1]
         check(backup.is_file(),'Nenhuma versão anterior disponível.')
         with zipfile.ZipFile(backup) as z:
-            check('VERSION' in z.namelist() and semver(z.read('VERSION').decode().strip())[0] in (2,3,4),'Reversão incompatível com os projetos atuais.')
+            check('VERSION' in z.namelist() and semver(z.read('VERSION').decode().strip())[0] in (5,),'Reversão incompatível com os projetos atuais.')
         activate(backup.read_bytes(),True)
         print('Versão anterior restaurada. Dados locais mantidos.')
         return
@@ -228,8 +228,8 @@ def update(args):
     activate(bundle[2])
     print('Lume atualizado para',version,'· execute lume novamente.')
 
-FILES="__main__.py agent.py brasa.py gateway.py vault.py checks.py rate.py releases.py scene.py blender_driver.py roblox.py studio.py projects.py extension.py index.html ui.js extra.js ui.css VERSION LEIA-ME.md build.py engines.py geometry.py creative.py islands.py queuehub.py work.js tests3.py atelier.py live.py commands.py".split()
-STAMP='5b5ea8e0e41e86658b33072b9b883b8425b901bcf9381146c06ea044dfefa441'
+FILES="ocengine.py OPENCODE-LICENSE.txt __main__.py agent.py brasa.py gateway.py vault.py checks.py rate.py releases.py scene.py blender_driver.py roblox.py studio.py projects.py extension.py index.html ui.js extra.js ui.css VERSION LEIA-ME.md build.py engines.py geometry.py creative.py islands.py queuehub.py work.js tests3.py atelier.py live.py commands.py".split()
+STAMP='fb68ac2e6c9aa3221735ab52f2c59572b19de680e5a223ee8babc87fc747b16d'
 def audited(raw):
     check(package_info(raw)==VERSION,'Versão inesperada.')
     text={}

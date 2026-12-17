@@ -45,6 +45,7 @@ def settings():
 def secrets():
     values=[p.get('key','') for p in v.get('providers',{}).values()]
     values.extend(json.loads(x['v']) for x in v.sql("SELECT v FROM settings WHERE k LIKE 'scope/%/roblox-key'"))
+    values.append(v.get('oc_key',''))
     return sorted([k for k in values if k],key=len,reverse=True)
 def clean(text):
     for item in secrets():

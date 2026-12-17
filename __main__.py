@@ -5,11 +5,11 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 import vault as v, gateway as g, agent, rate, extension, projects as pr, releases
 from vault import check,Notice,js
 
-import brasa
+import brasa,ocengine
 APP=Path(sys.argv[0]).absolute()
 def install():
     prefix=Path(os.environ.get('PREFIX',sys.prefix))
-    binary=prefix/'bin'/'lume'
+    binary=prefix/'bin'/'lume-lab'
     check(not binary.is_symlink() and (not binary.exists() or b'# Lume launcher' in binary.read_bytes()[:300]),'Já existe outro comando lume.')
     check(not v.PRIVATE.is_symlink() and not v.WORK.is_symlink(),'Instalação bloqueada. Pasta com link.')
     v.PRIVATE.mkdir(exist_ok=True,mode=0o700)
@@ -31,18 +31,21 @@ def install():
     shell=prefix/'bin'/'sh'
     if not shell.exists(): shell=Path('/bin/sh')
     atomic(binary,(f'#!{shell}\n# Lume launcher\nexec {shlex.quote(sys.executable)} -I {shlex.quote(str(dest))} "$@"\n').encode())
-    print('Lume instalado. Digite lume para abrir ou lume chat para o terminal.')
+    print('Lume Lab instalado. Digite lume-lab.')
 
 import queuehub as hub, atelier
 control=threading.RLock()
 token=secrets.token_urlsafe(32)
 def status():
     active=hub.running(pr.current())
-    return dict(mobile=os.environ.get('LUME_ANDROID')=='1',unread=brasa.state()['unread'],dark=v.get('dark4',None),**g.public(),**pr.settings(),version=releases.VERSION,desktop=atelier.active==pr.current(),recent=pr.recent(),follow=v.get("follow_chat",False),quota=rate.meter(g.config()),chats=v.chats(),running=active[0].chat if active else '',roles=hub.ROLES)
+    return dict(oc=ocengine.info(),mobile=os.environ.get('LUME_ANDROID')=='1',unread=brasa.state()['unread'],dark=v.get('dark4',None),**g.public(),**pr.settings(),version=releases.VERSION,desktop=atelier.active==pr.current(),recent=pr.recent(),follow=v.get("follow_chat",False),quota=rate.meter(g.config()),chats=v.chats(),running=active[0].chat if active else '',roles=hub.ROLES)
 def api(op,x):
     path=x.get('path','')
     chat=x.get('chat','')
     if op=='status': return status()
+    if op=='ocLicense':
+        with zipfile.ZipFile(APP) as archive:return archive.read('OPENCODE-LICENSE.txt').decode()
+    if op=='oc':return ocengine.settings(x)
     if op=='brasa':
         with control:return brasa.api(x)
     if op=='theme':v.put('dark4',x.get('dark') is True);return {}
@@ -63,6 +66,11 @@ def api(op,x):
         return status()
     if op=='atelier':return atelier.api(x)
     if op=='start':
+        if x.get('mode') in ('oc','restricted'):
+            check(not x.get('images') and not x.get('web') and not x.get('studio'),'Neste modo, envie apenas texto. Desative Web e o estúdio.')
+            check(not chat or not hub.current(chat),'Conversa ocupada.')
+            launch=ocengine.job if x['mode']=='oc' else ocengine.restricted
+            return hub.launch(launch(chat,x['prompt']))
         if x.get('studio') is True:
             check(not chat or not hub.current(chat),'Conversa ocupada.')
             return hub.launch(atelier.job(chat,x['prompt'],x.get('images')))
@@ -161,7 +169,7 @@ class Handler(BaseHTTPRequestHandler):
                 scope=self.headers.get('X-Lume-Project')
                 if scope and op not in ('status','quota'):
                     check(scope==base64.b64encode(pr.current().encode()).decode(),'Projeto alterado em outra aba. Recarregue.')
-                if op in ('generate','headless','models','capabilities','effort_test','repo','mesh','inspect3d','cloud','makegame','validate_game','rehearse','probe'):
+                if (op=='oc' and obj.get('action')=='models') or op in ('generate','headless','models','capabilities','effort_test','repo','mesh','inspect3d','cloud','makegame','validate_game','rehearse','probe'):
                     scopefd=os.dup(v.rootfd())
                     scopeproject=pr.current()
                 else:
@@ -262,6 +270,16 @@ def main():
         if cmd=='instalar':return install()
         v.init()
         hub.init()
+        if cmd=='opencode':
+            args=sys.argv[2:]
+            if args==['modelos']:return print('\n'.join(ocengine.settings(dict(action='models'))['models']))
+            if args==['chave']:return ocengine.settings(dict(action='save',model=ocengine.info()['model'],key=getpass.getpass('Chave Zen › ')))
+            if len(args)==2 and args[0]=='modelo':return ocengine.settings(dict(action='save',model=args[1]))
+            if not args:return print('lume-lab opencode modelos | modelo PROVEDOR/ID | chave | TEXTO')
+            j=ocengine.job('', ' '.join(args),True)
+            j.run()
+            if j.t['error']:raise Notice(j.t['error'])
+            return
         if cmd=='studio':
             atelier.start(control)
             return serve(True)

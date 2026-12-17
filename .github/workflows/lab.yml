@@ -1,0 +1,71 @@
+name: Lab Android
+on:
+  push:
+    branches: [lume-lab]
+    paths-ignore: ['.github/workflows/motor.yml','android-run.txt','android-signature.b64','.github/workflows/lab-release.yml','android-fingerprint.txt']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - uses: actions/download-artifact@v4
+        with:
+          name: engine
+          run-id: 50070343806
+          github-token: ${{ github.token }}
+          path: android/app/src/main/jniLibs/arm64-v8a
+      - run: echo "dbed7d81dde27969f0a93e212b80b320d7fbe0090ea7e6b558adc9b294f1cf5d  android/app/src/main/jniLibs/arm64-v8a/libopencode.so" | sha256sum -c -
+      - uses: actions/download-artifact@v4
+        with:
+          name: emulator-engine
+          run-id: 50071037285
+          github-token: ${{ github.token }}
+          path: android/app/src/main/jniLibs/x86_64
+      - run: echo "792976699f1aed88dffdaa9b8e7857c79b05243e808218a6e235d94f87c5d801  android/app/src/main/jniLibs/x86_64/libopencode.so" | sha256sum -c -
+      - name: Build and check ABI
+        run: |
+          python build.py
+          sha256sum -c lab-core.sha256
+          python -m zipfile -t Lume-3.zip
+          gradle --no-daemon -p android assembleRelease || gradle --refresh-dependencies --no-daemon -p android assembleRelease
+          cp android/app/build/outputs/apk/release/*-unsigned.apk unsigned.apk
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 unsigned.apk
+          python android/package.py unsigned.apk
+          unzip -p unsigned.apk lib/arm64-v8a/libopencode.so | cmp - android/app/src/main/jniLibs/arm64-v8a/libopencode.so
+          echo "ARM64 verified" 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lume-arm64
+          path: unsigned.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Emulator debug build
+        run: |
+          gradle --no-daemon -p android -Pemulator assembleDebug
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Android 15 smoke test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          disable-animations: true
+          script: bash android/test.sh

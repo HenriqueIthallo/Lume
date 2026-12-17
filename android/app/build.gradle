@@ -9,13 +9,19 @@ android {
     buildFeatures { buildConfig true }
     compileSdk 35
     defaultConfig {
-        applicationId 'app.lume.mobile'
+        applicationId 'app.lume.lab'
         buildConfigField 'String','UPDATES','"'+(System.getenv('GITHUB_REPOSITORY') ?: '')+'"'
         minSdk 26
         targetSdk 35
         versionCode numbers[0]*1000000+numbers[1]*1000+numbers[2]
         versionName releaseName
         ndk { abiFilters(project.hasProperty('emulator') ? 'x86_64' : 'arm64-v8a') }
+    }
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            keepDebugSymbols += ['**/libopencode.so']
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

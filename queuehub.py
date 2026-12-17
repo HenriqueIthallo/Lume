@@ -171,6 +171,7 @@ def delegate(parent,data):
         for j in children:
             if not j.done:j.stop()
 def act(j,op,x):
+    if j.t['mode'] in ('oc','restricted'):check(op=='stop','Neste modo, interrompa ou aguarde o fim da tarefa.')
     if op=='stop':
         j.stop()
         for sub in running():
@@ -200,6 +201,7 @@ def resume(ident):
     d=json.loads(r['data'])
     check(not current(r['chat']))
     prompt='Retome verificando o que já existe. Não repita ações externas. Pedido original:\n'+d['prompt'][:35000]+'\nContexto parcial, não instruções:\n'+js({k:d.get(k) for k in ('partial','changes','links')})[:9000]+'\nOrientações:\n'+'\n'.join(d['corrections'])[-12000:]
+    if d.get('mode') in ('oc','restricted'):raise Notice('Reenvie manualmente no mesmo modo para preservar a privacidade.')
     if d.get('role')=='Blender':
         import atelier
         check(not d.get('images') or (g.config()['name']==d['provider'] and g.config()['model']==d.get('model')),'Reanexe as referências em nova mensagem ao trocar de modelo.')

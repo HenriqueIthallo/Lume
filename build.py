@@ -19,5 +19,5 @@ with zipfile.ZipFile(out,'w') as z:
     for name,raw in sources.items():
         meta=zipfile.ZipInfo(name,(2026,1,1,0,0,0))
         meta.external_attr=0o600<<16
-        z.writestr(meta,raw,compress_type=zipfile.ZIP_DEFLATED,compresslevel=9)
+        z.writestr(meta,raw,compress_type=zipfile.ZIP_STORED)
 print(out.stat().st_size,hashlib.sha256(out.read_bytes()).hexdigest())
