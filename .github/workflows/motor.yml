@@ -1,0 +1,36 @@
+name: OpenCode ARM64
+on:
+  push:
+    branches: [lume-lab]
+    paths: ['.github/workflows/motor.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  engine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: hi77x/opencode-android
+          ref: 6e61a40b6f79c53dfa0e326db778b62fd333e4f7
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - name: Compile the native OpenCode engine
+        run: |
+          cd packages/opencode
+          bun run script/build.ts --target=linux-arm64-android --skip-embed-web-ui
+          cp dist/opencode-linux-arm64-android/bin/opencode ../../libopencode.so
+          cd ../..
+          file libopencode.so | grep 'ARM aarch64'
+          sha256sum libopencode.so
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engine
+          path: libopencode.so
+          if-no-files-found: error
+          retention-days: 30
