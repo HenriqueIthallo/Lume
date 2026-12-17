@@ -1,0 +1,52 @@
+name: Publicar Lab Android e CLI
+on:
+  push:
+    branches: [lume-lab]
+    paths: [android-signature.b64]
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/lume-lab'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(cat android-run.txt)
+          [[ "$run" =~ ^[0-9]+$ ]]
+          test "$(gh run view "$run" --json conclusion --jq .conclusion)" = success
+          test "$(gh run view "$run" --json headSha --jq .headSha)" = "$(git cat-file -p HEAD | awk '/^parent /{print $2;exit}')"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          name: lume-arm64
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.build.outputs.run }}
+      - name: Conferir assinatura e arquivos
+        run: |
+          python3 build.py
+          sha256sum -c lab-core.sha256
+          python3 android/package.py unsigned.apk android-signature.b64
+          sdk="$ANDROID_HOME/build-tools/35.0.0"
+          "$sdk/zipalign" -c -P 16 4 Lume.apk
+          "$sdk/apksigner" verify --verbose --print-certs Lume.apk | tee cert.txt
+          grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true' cert.txt
+          grep -F "certificate SHA-256 digest: $(cat android-fingerprint.txt)" cert.txt
+          mv Lume.apk Lume-Lab.apk
+          cp Lume-3.zip Lume-Lab.zip
+          sha256sum Lume-Lab.apk Lume-Lab.zip | tee SHA256SUMS
+        shell: bash
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(cat VERSION)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh release create lab-latest Lume-Lab.apk Lume-Lab.zip SHA256SUMS --prerelease --target "$GITHUB_SHA" --title "Lume Lab $version" --notes "Prévia independente para Android ARM64. Motor OpenCode integrado via porte comunitário hi77x/opencode-android, com interface própria do Lume. Modo de texto. O provedor pode exigir chave ou créditos. A CLI para Termux usa um executável separado. Não desinstale o Lume 4.2."
